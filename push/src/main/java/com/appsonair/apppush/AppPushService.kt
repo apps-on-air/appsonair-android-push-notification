@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 
 object AppPushService {
 
@@ -57,11 +58,13 @@ object AppPushService {
     internal val emails = mutableListOf<String>()
     // AOA:Future — SMS support not included in push SDK scope
     // internal val smsNumbers = mutableListOf<String>()
-    internal val foregroundListeners = mutableListOf<INotificationLifecycleListener>()
-    internal val clickListeners = mutableListOf<INotificationClickListener>()
-    internal val permissionObservers = mutableListOf<INotificationPermissionObserver>()
-    internal val pushSubscriptionObservers = mutableListOf<IPushSubscriptionObserver>()
-    internal val userStateObservers = mutableListOf<IUserStateObserver>()
+    // Copy-on-write: hosts add and remove listeners on the main thread while the SDK iterates
+    // them from FCM, OkHttp and lifecycle callbacks (P9). Writes are rare, reads never lock.
+    internal val foregroundListeners = CopyOnWriteArrayList<INotificationLifecycleListener>()
+    internal val clickListeners = CopyOnWriteArrayList<INotificationClickListener>()
+    internal val permissionObservers = CopyOnWriteArrayList<INotificationPermissionObserver>()
+    internal val pushSubscriptionObservers = CopyOnWriteArrayList<IPushSubscriptionObserver>()
+    internal val userStateObservers = CopyOnWriteArrayList<IUserStateObserver>()
     internal var previousPermission: Boolean? = null
 
     @JvmStatic
