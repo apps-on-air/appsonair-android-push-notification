@@ -45,7 +45,7 @@ internal data class IamAction(
     val precision: IamLocationPrecision = IamLocationPrecision.APPROXIMATE
 )
 
-/** The parts of a message the renderer and container need. Eligibility fields come with A4 (Q22). */
+/** One message: what the renderer and container need, and when and to whom it shows ([delivery]). */
 internal data class IamMessage(
     val id: String,
     val layout: IamLayout,
@@ -54,7 +54,8 @@ internal data class IamMessage(
     val pages: List<String>,
     val actions: Map<String, IamAction>,
     val minBridgeVersion: Int = 1,
-    val isPreview: Boolean = false
+    val isPreview: Boolean = false,
+    val delivery: IamDelivery = IamDelivery()
 ) {
     /** Where the container puts it: custom HTML follows `display_position`. */
     val position: IamLayout get() = if (layout == IamLayout.HTML) style.displayPosition else layout
@@ -104,8 +105,10 @@ internal object IamMessageParser {
             }
         }
 
+        val delivery = IamDeliveryParser.parse(id, json, problems) ?: return Result(null, problems)
+
         return Result(
-            IamMessage(id, layout, style, html, pages, actions, minBridge, isPreview = json.opt("is_preview") == true),
+            IamMessage(id, layout, style, html, pages, actions, minBridge, isPreview = json.opt("is_preview") == true, delivery = delivery),
             problems
         )
     }
