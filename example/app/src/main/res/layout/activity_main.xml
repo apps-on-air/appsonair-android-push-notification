@@ -18,6 +18,15 @@
 
             <TextView
                 style="@style/SectionHeader"
+                android:text="@string/section_in_app" />
+
+            <Button
+                android:id="@+id/btnInAppMessages"
+                style="@style/DemoButton"
+                android:text="@string/action_open_in_app" />
+
+            <TextView
+                style="@style/SectionHeader"
                 android:text="@string/section_permission" />
 
             <Button

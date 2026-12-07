@@ -65,6 +65,10 @@ class MainActivity : Activity(), PushListener {
     }
 
     private fun wireButtons() = with(binding) {
+        btnInAppMessages.setOnClickListener {
+            startActivity(Intent(this@MainActivity, InAppMessagesActivity::class.java))
+        }
+
         btnRequestPermission.setOnClickListener {
             // No-op below Android 13, and when already granted.
             AppPushService.requestNotificationPermission(this@MainActivity)

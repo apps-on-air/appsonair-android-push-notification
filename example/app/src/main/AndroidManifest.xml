@@ -5,6 +5,11 @@
          without the declaration the dialog never appears. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Only so the in-app messages demo can show a LOCATION_PROMPT action: the SDK asks for
+         location only when the app declares it, and never reads a location. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <application
         android:name=".ExampleApp"
         android:allowBackup="false"
@@ -46,6 +51,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".InAppMessagesActivity"
+            android:exported="false"
+            android:label="@string/section_in_app" />
 
     </application>
 
