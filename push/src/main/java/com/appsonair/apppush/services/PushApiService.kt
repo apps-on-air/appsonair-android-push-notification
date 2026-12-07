@@ -15,6 +15,9 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 internal object PushApiService {
@@ -30,8 +33,46 @@ internal object PushApiService {
     }
 
     internal sealed class Result {
-        data class Success(val body: JSONObject, val code: Int = 200) : Result()
-        data class Failure(val message: String, val retryable: Boolean) : Result()
+        data class Success(
+            val body: JSONObject,
+            val code: Int = 200,
+            /** Response headers, names lower-cased. */
+            val headers: Map<String, String> = emptyMap()
+        ) : Result()
+
+        data class Failure(
+            val message: String,
+            val retryable: Boolean,
+            /** HTTP status, or null when no response arrived (offline, timeout, TLS). */
+            val code: Int? = null,
+            /** Response headers, names lower-cased; empty when no response arrived. */
+            val headers: Map<String, String> = emptyMap(),
+            /** Wait the server asked for in `Retry-After`, when it sent one we can read. */
+            val retryAfterMs: Long? = null
+        ) : Result()
+    }
+
+    /**
+     * 4xx codes that mean "try again later", not "this request is wrong": request timeout,
+     * too early, too many requests. The rest of 4xx are permanent.
+     */
+    private val RETRYABLE_4XX = setOf(408, 425, 429)
+
+    internal fun isRetryable(code: Int): Boolean = code !in 400..499 || code in RETRYABLE_4XX
+
+    /**
+     * `Retry-After` as milliseconds: delta seconds ("120") or an HTTP date. Null when absent,
+     * unreadable or negative; a date in the past reads as 0.
+     */
+    internal fun parseRetryAfterMs(value: String?, nowMs: Long = System.currentTimeMillis()): Long? {
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        raw.toLongOrNull()?.let { return if (it >= 0) it * 1000 else null }
+        val dateMs = runCatching {
+            SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US)
+                .apply { timeZone = TimeZone.getTimeZone("GMT") }
+                .parse(raw)?.time
+        }.getOrNull() ?: return null
+        return (dateMs - nowMs).coerceAtLeast(0)
     }
 
     fun post(path: String, body: JSONObject, onResult: (Result) -> Unit) =
@@ -94,6 +135,9 @@ internal object PushApiService {
                 response.use {
                     val raw = it.body?.string().orEmpty()
                     val code = it.code
+                    val headers = it.headers.toMultimap()
+                        .mapKeys { (name, _) -> name.lowercase() }
+                        .mapValues { (_, values) -> values.joinToString(",") }
                     AppPushService.log(
                         "API ← $method $path → $code\nresponse body: $raw",
                         LogLevel.VERBOSE
@@ -101,16 +145,21 @@ internal object PushApiService {
                     when {
                         it.isSuccessful -> {
                             AppPushService.log("API: $method $path → $code", LogLevel.INFO)
-                            onResult(Result.Success(raw.toJsonObjectOrEmpty(), code))
+                            onResult(Result.Success(raw.toJsonObjectOrEmpty(), code, headers))
                         }
 
-                        code in 400..499 -> {
+                        !isRetryable(code) -> {
                             AppPushService.log("API: $method $path → $code (not retrying) $raw", LogLevel.ERROR)
-                            onResult(Result.Failure("HTTP $code: $raw", false))
+                            onResult(Result.Failure("HTTP $code: $raw", false, code, headers))
                         }
                         else -> {
-                            AppPushService.log("API: $method $path → $code (will retry)", LogLevel.WARN)
-                            onResult(Result.Failure("HTTP $code: $raw", true))
+                            val retryAfterMs = parseRetryAfterMs(headers["retry-after"])
+                            AppPushService.log(
+                                "API: $method $path → $code (will retry" +
+                                    (retryAfterMs?.let { ms -> " after ${ms}ms" } ?: "") + ")",
+                                LogLevel.WARN
+                            )
+                            onResult(Result.Failure("HTTP $code: $raw", true, code, headers, retryAfterMs))
                         }
                     }
                 }
