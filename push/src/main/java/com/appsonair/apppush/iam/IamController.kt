@@ -7,6 +7,7 @@ import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushInternalListener
+import com.appsonair.apppush.iam.render.IamWebViewPool
 import com.appsonair.apppush.services.PushApiService
 import org.json.JSONObject
 import java.util.EnumSet
@@ -134,6 +135,8 @@ internal object IamController : PushInternalListener {
             started = true
         }
         val app = context.applicationContext
+        // Registers for memory trims; creates no WebView (§8.6: never in initialize()).
+        IamWebViewPool.init(app)
         configStore = IamConfigStore(app, appId)
         val files = IamFileStore(IamConfigStore.dir(app)).also { fileStore = it }
         // The files live under the app id: without one there is nothing to fetch. initialize()

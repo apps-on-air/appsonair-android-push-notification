@@ -105,6 +105,11 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.firebase:firebase-installations")
 
+    // In-app messaging renders every message in a locked-down WebView (M1, M38):
+    // WebViewAssetLoader serves the message on an https origin, and WebSettingsCompat turns
+    // off algorithmic darkening so the message's own light/dark theme is what shows.
+    implementation("androidx.webkit:webkit:1.12.1")
+
     // ProcessLifecycleOwner — used by AppsOnAirSessionManager to detect app foreground/background.
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
 
