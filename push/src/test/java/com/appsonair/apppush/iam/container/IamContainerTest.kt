@@ -42,7 +42,7 @@ class IamContainerTest {
     private fun decor(a: Activity) = a.window.decorView as ViewGroup
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    private fun container(layout: IamLayout, style: IamStyle = IamStyle(animation = IamAnimation.NONE, closeButton = false), content: View) =
+    private fun container(layout: IamLayout, style: IamStyle = IamStyle(animation = IamAnimation.NONE), content: View) =
         IamContainer(layout, style, content, listener)
 
     private fun rootOf(content: View) = (content.parent as ViewGroup).parent as FrameLayout
@@ -198,18 +198,11 @@ class IamContainerTest {
     }
 
     @Test
-    fun closeButton_onlyWhenAsked_closesWithCloseButtonReason() {
+    fun noNativeCloseButton_thePageDrawsIt() {
         val a = activity()
-        val plain = View(a)
-        container(IamLayout.MODAL, content = plain).apply { attach(a); reveal(100) }
-        assertEquals(1, cardOf(plain).childCount)
-
         val content = View(a)
-        container(IamLayout.MODAL, IamStyle(closeButton = true, animation = IamAnimation.NONE), content).apply { attach(a); reveal(100) }
-        val button = cardOf(content).getChildAt(1)
-        assertEquals("Close", button.contentDescription)
-        button.performClick()
-        assertEquals(listOf(IamDismissReason.CLOSE_BUTTON), requests)
+        container(IamLayout.MODAL, content = content).apply { attach(a); reveal(100) }
+        assertEquals(1, cardOf(content).childCount)
     }
 
     @Test

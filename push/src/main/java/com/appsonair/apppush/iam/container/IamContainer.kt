@@ -20,8 +20,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
-import android.widget.TextView
-import com.appsonair.apppush.R
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.core.view.ViewCompat
@@ -145,30 +143,9 @@ internal class IamContainer(
         applyBackdrop()
         if (isBlocking) hideHostFromA11y()
         registerBack()
-        if (style.closeButton) addCloseButton(c)
         animateIn(c)
         if (isBlocking) content.requestFocus()
         startAutoDismiss()
-    }
-
-    /** `close_button = true` (§8.8): a 32 dp touch target at the top end corner, mirrored in RTL. */
-    private fun addCloseButton(c: CardLayout) {
-        val ctx = c.context
-        val size = (CLOSE_BUTTON_DP * density(ctx)).roundToInt()
-        val button = TextView(ctx).apply {
-            text = "✕"
-            gravity = Gravity.CENTER
-            textSize = 16f
-            setTextColor(if (IamRenderEnvironment.from(ctx).theme == IamRenderEnvironment.THEME_DARK) Color.WHITE else Color.BLACK)
-            contentDescription = ctx.getString(R.string.aoa_iam_close)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                if (!dismissing) listener.onDismissRequested(IamDismissReason.CLOSE_BUTTON)
-            }
-        }
-        val top = if (layout == IamLayout.FULL_SCREEN) insets.top else 0
-        c.addView(button, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END).apply { topMargin = top })
     }
 
     /** The page asked for a new height. */
@@ -553,7 +530,6 @@ internal class IamContainer(
         const val MODAL_MARGIN_DP = 24
         const val MODAL_MAX_WIDTH_DP = 480
         const val MODAL_MAX_HEIGHT_FRACTION = 0.85f
-        const val CLOSE_BUTTON_DP = 32
         const val SWIPE_FRACTION = 0.3f
         val DEFAULT_DIM = Color.argb(0x99, 0, 0, 0)
     }
