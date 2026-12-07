@@ -73,6 +73,9 @@ internal class IamHtmlRenderer(
     /** The host app's theme changed while showing (M16). */
     fun setTheme(theme: String) = webView?.send(BridgeProtocol.theme(theme))
 
+    /** The message moved to another Activity: dialogs and the IME follow it. */
+    fun attachContext(activity: android.app.Activity) = webView?.attachContext(activity)
+
     /** App to background / foreground while showing. */
     fun setVisible(visible: Boolean) = webView?.setVisible(visible)
 
