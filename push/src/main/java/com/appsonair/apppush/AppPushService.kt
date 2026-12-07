@@ -16,6 +16,7 @@ import android.os.Looper
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import com.appsonair.core.services.CoreService
+import com.appsonair.apppush.iam.IamController
 import com.appsonair.apppush.services.PushSubscriptionService
 import com.appsonair.apppush.notification.PushNotificationHelper
 import com.google.firebase.FirebaseApp
@@ -180,6 +181,10 @@ object AppPushService {
         isInitialized = true
 
         log("SDK ready. deviceId=${getDeviceId()} subscriptionId=${subscriptionId ?: "(none yet)"}")
+
+        // Before registration, so the saved in-app config is in force on a cold start and the
+        // controller is listening when the Subscription response arrives.
+        IamController.start(appContext, appId)
 
         (appContext as? Application)?.registerActivityLifecycleCallbacks(activityCallbacks)
             ?: log("Application context unavailable — call handleNotificationTapIntent() manually.", LogLevel.WARN)
