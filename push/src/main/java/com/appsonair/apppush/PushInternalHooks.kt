@@ -19,6 +19,9 @@ internal interface PushInternalListener {
     /** The app came to the foreground (every time, not only on a new Session). Runs after [onSessionStarted]. */
     fun onForeground() {}
 
+    /** The app went to the background (process lifecycle stopped). Main thread. */
+    fun onBackground() {}
+
     /** The SDK language changed through `setLanguage()`. */
     fun onLanguageChanged(language: String) {}
 
@@ -56,6 +59,8 @@ internal object PushInternalHooks {
     fun sessionStarted(startedAtMs: Long) = dispatch("onSessionStarted") { it.onSessionStarted(startedAtMs) }
 
     fun foreground() = dispatch("onForeground") { it.onForeground() }
+
+    fun background() = dispatch("onBackground") { it.onBackground() }
 
     fun languageChanged(language: String) = dispatch("onLanguageChanged") { it.onLanguageChanged(language) }
 

@@ -34,5 +34,6 @@ internal object PushSessionManager : DefaultLifecycleObserver {
     override fun onStop(owner: LifecycleOwner) {
         isForeground = false
         PushSessionService.handleBackground()
+        PushInternalHooks.background()
     }
 }
