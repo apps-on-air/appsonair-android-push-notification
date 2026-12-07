@@ -2,6 +2,7 @@ package com.appsonair.apppush.services
 
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
+import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.utils.StringConst
 import org.json.JSONObject
 
@@ -11,6 +12,7 @@ internal object PushSessionService {
     private const val KEY_SESSION_ID        = "session_id"
     private const val KEY_SESSION_ENDED_AT  = "session_ended_at"
     private const val KEY_BACKGROUNDED_AT   = "session_backgrounded_at"
+    private const val KEY_SESSION_STARTED_AT = "session_started_at"
 
     // A background shorter than this is treated as the same session — no new session is
     // started. The previous one was already closed server-side by handleBackground(); that's
@@ -41,6 +43,26 @@ internal object PushSessionService {
             if (value != null) storage.putLong(KEY_BACKGROUNDED_AT, value) else storage.remove(KEY_BACKGROUNDED_AT)
         }
 
+    // The device decides when a Session starts (M31): on the first foreground of this process
+    // (app launch) or after more than NEW_SESSION_THRESHOLD_MS in the background. Decided
+    // locally, so it works offline and before registration; the backend session id above
+    // follows when it is available.
+    @Volatile internal var foregroundedThisProcess = false
+
+    /** Clock seam for tests. */
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    /**
+     * When the current Session started, in epoch ms, or null before the first foreground.
+     * Persisted, so it survives a process restart that happens inside one Session (a
+     * background FCM wake, say).
+     */
+    internal val sessionStartedAtMs: Long?
+        get() = storage.getLong(KEY_SESSION_STARTED_AT).takeIf { it > 0 }
+
+    /** The backend's id for the current session, once registration or POST /sessions returned one. */
+    internal val backendSessionId: String? get() = sessionId
+
     /**
      * POST /v1/subscriptions already opens a session — adopt the sessionId it returns instead
      * of making a separate POST /v1/sessions call right after registering.
@@ -58,7 +80,7 @@ internal object PushSessionService {
 
     /** Call on app background — closes the current session, if any. */
     fun handleBackground() {
-        backgroundedAt = System.currentTimeMillis()
+        backgroundedAt = clock()
         endSession()
     }
 
@@ -89,14 +111,29 @@ internal object PushSessionService {
     fun handleForeground() {
         val backgroundedSince = backgroundedAt
         backgroundedAt = null
-        if (backgroundedSince == null) return // First foreground since process start — nothing to compare against.
 
-        val elapsedMs = System.currentTimeMillis() - backgroundedSince
+        val now = clock()
+        val isLaunch = !foregroundedThisProcess
+        foregroundedThisProcess = true
+        val elapsedMs = backgroundedSince?.let { now - it }
+        if (isLaunch || (elapsedMs != null && elapsedMs > NEW_SESSION_THRESHOLD_MS)) {
+            startLocalSession(now, if (isLaunch) "app launch" else "back after ${elapsedMs}ms")
+        }
+
+        // Backend session handling below is unchanged.
+        if (elapsedMs == null) return // First foreground since process start — nothing to compare against.
+
         if (elapsedMs <= NEW_SESSION_THRESHOLD_MS) {
             AppPushService.log("Session: foreground after ${elapsedMs}ms — within threshold, not starting a new session.", LogLevel.DEBUG)
             return
         }
         startSession()
+    }
+
+    private fun startLocalSession(now: Long, why: String) {
+        storage.putLong(KEY_SESSION_STARTED_AT, now)
+        AppPushService.log("Session: new session started on device ($why). startedAt=$now", LogLevel.DEBUG)
+        PushInternalHooks.sessionStarted(now)
     }
 
     /** POST /v1/sessions — only for an already-registered device; registration itself starts the first session. */
