@@ -4,6 +4,7 @@ import android.content.Context
 import com.appsonair.apppush.PushDeviceInfo
 import com.appsonair.apppush.PushEventQueue
 import com.appsonair.apppush.AppPushService
+import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushNotifications
 import com.appsonair.apppush.PushUser
 import com.appsonair.apppush.LogLevel
@@ -115,6 +116,9 @@ internal object PushSubscriptionService {
                     }
 
                     if (id != null) syncFieldsChangedInFlight(context, payload)
+
+                    if (id != null) PushInternalHooks.subscriptionIdChanged(previousId, id)
+                    PushInternalHooks.subscriptionResponse(result.body)
                 }
 
                     is PushApiService.Result.Failure -> {
@@ -404,6 +408,7 @@ internal object PushSubscriptionService {
                     storage.prefs.edit()
                         .remove(KEY_SUBSCRIPTION_ID)
                         .commit()
+                    PushInternalHooks.subscriptionIdChanged(subscriptionId, null)
                     // The row is gone, so the registration below creates a new one — it must
                     // take the backend's direct insert, not the queued path, since login() and
                     // the event flush act on the new id as soon as it comes back.

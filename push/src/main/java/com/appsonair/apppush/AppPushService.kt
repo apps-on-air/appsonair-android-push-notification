@@ -574,9 +574,11 @@ object AppPushService {
             return
         }
         if (!checkInitialized()) return
+        val previous = subscriptionId
         subscriptionId = id
         storage.putString("subscription_id", id)
         log("Subscription ID set: $id. Included in all future event reports.")
+        PushInternalHooks.subscriptionIdChanged(previous, id)
     }
 
     @JvmStatic
@@ -590,6 +592,7 @@ object AppPushService {
         storage.putString("external_id", externalId)
         PushSubscriptionService.updateExternalId(externalId)
         log("User logged in. externalId=$externalId")
+        PushInternalHooks.identityChanged(externalId)
         val state = UserChangedState(UserState(externalId = externalId, appsOnAirId = getDeviceId()))
         userStateObservers.forEach { it.onUserStateDidChange(state) }
     }
@@ -610,6 +613,7 @@ object AppPushService {
         // registered in its place.
         PushSubscriptionService.deleteAndReregister(appContext, "logout")
         log("User logged out. Reverted to anonymous.")
+        PushInternalHooks.identityChanged(null)
         val state = UserChangedState(UserState(externalId = null, appsOnAirId = getDeviceId()))
         userStateObservers.forEach { it.onUserStateDidChange(state) }
     }
