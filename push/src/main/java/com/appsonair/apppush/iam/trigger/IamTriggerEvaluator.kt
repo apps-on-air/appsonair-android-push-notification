@@ -53,7 +53,7 @@ internal object IamTriggerEvaluator {
     }
 
     fun holds(c: IamTriggerCondition, context: IamTriggerContext): Boolean = when (c.kind) {
-        IamTriggerKind.CUSTOM -> custom(c, context.triggers[c.property])
+        IamTriggerKind.CUSTOM -> compare(c.operator, c.value, context.triggers[c.property])
         IamTriggerKind.SESSION_TIME -> timer(c, context.sessionElapsedMs)
         // Nothing shown yet counts as "a very long time ago".
         IamTriggerKind.MIN_TIME_SINCE -> context.sinceLastShownMs?.let { timer(c, it) }
@@ -86,24 +86,28 @@ internal object IamTriggerEvaluator {
         }
     }
 
-    private fun custom(c: IamTriggerCondition, actual: Any?): Boolean {
-        when (c.operator) {
+    /**
+     * [actual] against the console's [expected] value with [operator]; shared with segment rules.
+     * [expected] is a String, Boolean, Double or, for IN, a List of those.
+     */
+    fun compare(operator: IamTriggerOperator, expected: Any?, actual: Any?): Boolean {
+        when (operator) {
             IamTriggerOperator.EXISTS -> return actual != null
             IamTriggerOperator.NOT_EXISTS -> return actual == null
             else -> if (actual == null) return false
         }
-        if (c.operator == IamTriggerOperator.IN) {
-            return (c.value as? List<*>)?.any { it != null && equal(it, actual!!) } == true
+        if (operator == IamTriggerOperator.IN) {
+            return (expected as? List<*>)?.any { it != null && equal(it, actual!!) } == true
         }
-        val expected = c.value ?: return false
-        return when (c.operator) {
+        expected ?: return false
+        return when (operator) {
             IamTriggerOperator.EQUAL -> equal(expected, actual!!)
             IamTriggerOperator.NOT_EQUAL -> !equal(expected, actual!!)
             else -> {
                 // Ordering only makes sense between numbers.
                 val e = (expected as? Double) ?: return false
                 val a = asNumber(actual!!) ?: return false
-                when (c.operator) {
+                when (operator) {
                     IamTriggerOperator.GREATER -> a > e
                     IamTriggerOperator.GREATER_OR_EQUAL -> a >= e
                     IamTriggerOperator.LESS -> a < e

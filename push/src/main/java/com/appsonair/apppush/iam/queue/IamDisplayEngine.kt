@@ -144,7 +144,7 @@ internal class IamDisplayEngine(
 
     // MARK: - Evaluation
 
-    private fun clockNow() = wallClock().let { IamClock(it, it + snapshot.clockOffsetMs) }
+    private fun clockNow() = wallClock().let { IamClock(it, it + snapshot.clockOffsetMs, sessionElapsedMs()) }
 
     private fun sessionElapsedMs(): Long = foregroundAccumMs + if (foreground) uptime() - foregroundSince else 0
 

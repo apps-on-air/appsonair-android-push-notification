@@ -24,7 +24,8 @@ import com.appsonair.apppush.iam.events.IamPublicEvents
 import com.appsonair.apppush.iam.events.toPublic
 import com.appsonair.apppush.iam.model.IamMessage
 import com.appsonair.apppush.iam.model.IamMessageParser
-import com.appsonair.apppush.iam.queue.BasicEligibility
+import com.appsonair.apppush.iam.queue.IamDeviceEligibility
+import com.appsonair.apppush.iam.queue.IamDeviceFacts
 import com.appsonair.apppush.iam.queue.IamDisplay
 import com.appsonair.apppush.iam.queue.IamDisplayEngine
 import com.appsonair.apppush.iam.queue.IamDisplayState
@@ -68,10 +69,14 @@ internal object IamRuntime : PushInternalListener {
     @Volatile private var parsed: List<IamMessage> = emptyList()
     @Volatile private var parsedFrom: CachedCdnFile? = null
     private lateinit var appContext: Context
+    private var appVersion = ""
 
     fun start(context: Context, appId: String) {
         if (engine != null) return
         appContext = context.applicationContext
+        appVersion = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
+        }.getOrNull().orEmpty()
         val dir = IamConfigStore.dir(appContext)
         val state = IamDisplayState(dir)
         val eventQueue = IamEventQueue(
@@ -87,7 +92,18 @@ internal object IamRuntime : PushInternalListener {
         val e = IamDisplayEngine(
             triggers = triggers,
             state = state,
-            eligibility = BasicEligibility(state) { AppPushService.hasConsent },
+            eligibility = IamDeviceEligibility(
+                state = state,
+                consent = { AppPushService.hasConsent },
+                facts = {
+                    IamDeviceFacts(
+                        tags = HashMap(AppPushService.tags),
+                        language = CdnResource.languageCandidates(AppPushService.language).first(),
+                        appVersion = appVersion
+                    )
+                },
+                warn = { AppPushService.log("IAM: $it", LogLevel.WARN) }
+            ),
             displayFactory = ::presenter,
             resumedActivity = { AppPushService.resumedActivity },
             schedule = ::postDelayed,
