@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 object AppPushService {
@@ -41,7 +42,9 @@ object AppPushService {
 
     internal var listener: PushListener? = null
 
-    internal val tags = mutableMapOf<String, String>()
+    // Concurrent: registration responses replace it on an OkHttp thread while the host edits it
+    // on main and in-app messaging reads it on its own executor.
+    internal val tags: MutableMap<String, String> = ConcurrentHashMap()
    
     private var languageOverride: String? = null
 

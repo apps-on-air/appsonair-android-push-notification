@@ -72,6 +72,7 @@ internal object PushSubscriptionService {
         // proceeds afterward regardless of whether the close succeeded, failed, or was offline.
         PushSessionService.endStaleSessionIfNeeded {
             val payload = PushDeviceInfo.registrationPayload(context)
+            val tagEditsAtSend = PushUser.tagEditCount
             AppPushService.log("Registering device ($reason)...", LogLevel.INFO)
 
             PushApiService.post(StringConst.Subscriptions, JSONObject(payload)) { result ->
@@ -87,6 +88,7 @@ internal object PushSubscriptionService {
                     if (result.code == 200) storage.isRegistrationRequired = false
                     retryAttempts = 0
 
+                    replaceTagsFromResponse(result.body, tagEditsAtSend)
 
                     val previousId = AppPushService.subscriptionId
                     if (id != null) {
@@ -214,6 +216,33 @@ internal object PushSubscriptionService {
             AppPushService.log("Opt-out changed during registration — syncing is_opted_out=$optedOut.", LogLevel.INFO)
             if (optedOut) optOut() else optIn()
         }
+    }
+
+    /**
+     * The Subscription response's `tags` map replaces the local tags, as [fetchTags] does (M28).
+     * Scalar values are kept as text; other values are skipped. Left alone when the field is
+     * missing or not an object, and when the host edited tags while the request was out, so a
+     * local addTag() made in that window is not wiped.
+     */
+    private fun replaceTagsFromResponse(body: JSONObject, tagEditsAtSend: Int) {
+        if (!body.has(StringConst.TagsKey)) return
+        val obj = body.optJSONObject(StringConst.TagsKey) ?: run {
+            AppPushService.log("Registration: tags is not an object — local tags kept.", LogLevel.WARN)
+            return
+        }
+        if (PushUser.tagEditCount != tagEditsAtSend) {
+            AppPushService.log("Registration: tags changed locally during the request — local tags kept.", LogLevel.INFO)
+            return
+        }
+        val tags = mutableMapOf<String, String>()
+        obj.keys().forEach { key ->
+            when (val v = obj.opt(key)) {
+                is String, is Number, is Boolean -> tags[key] = v.toString()
+                else -> AppPushService.log("Registration: tag \"$key\" has no scalar value — skipped.", LogLevel.WARN)
+            }
+        }
+        PushUser.replaceTags(tags)
+        AppPushService.log("Registration: tags replaced from response (${tags.size}).", LogLevel.DEBUG)
     }
 
     fun fetchTags(onResult: (Map<String, String>) -> Unit) {

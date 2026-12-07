@@ -83,8 +83,16 @@ object PushUser {
         }
     }
 
+    /**
+     * Bumped by every host tag edit. Registration compares it before and after its request, and
+     * skips replacing the local tags with the response's if the host changed them meanwhile.
+     */
+    @Volatile internal var tagEditCount = 0
+        private set
+
     @JvmStatic
     fun addTag(key: String, value: String) {
+        tagEditCount++
         AppPushService.tags[key] = value
         persistTags()
         AppPushService.log("Tag added: $key=$value")
@@ -93,6 +101,7 @@ object PushUser {
 
     @JvmStatic
     fun addTags(tags: Map<String, String>) {
+        tagEditCount++
         AppPushService.tags.putAll(tags)
         persistTags()
         AppPushService.log("Tags added: ${tags.keys.joinToString()}")
@@ -101,6 +110,7 @@ object PushUser {
 
     @JvmStatic
     fun removeTag(key: String) {
+        tagEditCount++
         AppPushService.tags.remove(key)
         persistTags()
         AppPushService.log("Tag removed: $key")
@@ -109,6 +119,7 @@ object PushUser {
 
     @JvmStatic
     fun removeTags(keys: List<String>) {
+        tagEditCount++
         keys.forEach { AppPushService.tags.remove(it) }
         persistTags()
         AppPushService.log("Tags removed: ${keys.joinToString()}")
