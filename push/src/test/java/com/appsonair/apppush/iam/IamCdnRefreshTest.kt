@@ -55,7 +55,7 @@ class IamCdnRefreshTest {
         .put("specificPeopleMessageIds", JSONArray())
 
     private fun serve(host: String, vararg languages: String) {
-        cdn.put(host, "$APP/segments.json", FakeCdn.File(SEGMENTS, etag = "\"s\""))
+        cdn.put(host, "$APP/segment/segments.json", FakeCdn.File(SEGMENTS, etag = "\"s\""))
         languages.forEach { cdn.put(host, "$APP/inapp/$it.json", FakeCdn.File(messages(it), etag = "\"m-$it\"")) }
     }
 
@@ -95,7 +95,7 @@ class IamCdnRefreshTest {
         start()
 
         assertEquals(
-            listOf("HEAD $DEFAULT/$APP/segments.json", "GET $DEFAULT/$APP/segments.json",
+            listOf("HEAD $DEFAULT/$APP/segment/segments.json", "GET $DEFAULT/$APP/segment/segments.json",
                 "HEAD $DEFAULT/$APP/inapp/en.json", "GET $DEFAULT/$APP/inapp/en.json"),
             cdn.requests
         )
@@ -277,7 +277,7 @@ class IamCdnRefreshTest {
 
         now += 1
         IamController.onForeground()
-        assertEquals(listOf("HEAD $CDN1/$APP/segments.json", "HEAD $CDN1/$APP/inapp/en.json"), cdn.requests)
+        assertEquals(listOf("HEAD $CDN1/$APP/segment/segments.json", "HEAD $CDN1/$APP/inapp/en.json"), cdn.requests)
     }
 
     // MARK: - One fetch per file at a time

@@ -67,8 +67,8 @@ internal data class IamDelivery(
 }
 
 /**
- * Reads the delivery fields of a message (working shape §4.5, until Q22). Defaults for omitted
- * fields as §4.5 lists them. A message whose triggers or schedule can't be read is not shown:
+ * Reads the delivery fields of a message (`inapp.schema.json` v1). Defaults for omitted fields as
+ * the schema gives them. A message whose triggers or schedule can't be read is not shown:
  * showing it at the wrong moment is worse than not at all.
  */
 internal object IamDeliveryParser {
@@ -154,7 +154,12 @@ internal object IamDeliveryParser {
 
     private fun parseCondition(json: JSONObject): IamTriggerCondition? {
         val kind = enumOrNull<IamTriggerKind>(json.opt("kind")) ?: return null
-        val operator = enumOrNull<IamTriggerOperator>(json.opt("operator")) ?: return null
+        // Timers carry no operator in schema v1: "at least `value` seconds".
+        val operator = if (kind != IamTriggerKind.CUSTOM && !json.has("operator")) {
+            IamTriggerOperator.GREATER_OR_EQUAL
+        } else {
+            enumOrNull<IamTriggerOperator>(json.opt("operator")) ?: return null
+        }
         val property = (json.opt("property") as? String)?.takeIf { it.isNotBlank() }
         val value: Any? = when (val v = json.opt("value")) {
             null, JSONObject.NULL -> null

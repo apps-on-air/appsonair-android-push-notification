@@ -1,0 +1,50 @@
+{
+    "v": 1,
+    "segments": [
+        {
+            "id": "3f7c1d52-6a0e-4c8b-9d2a-5b1e8a7c4f10",
+            "rules": [
+                [
+                    {
+                        "attribute": "tag",
+                        "key": "plan",
+                        "operator": "EQUAL",
+                        "value": "gold"
+                    },
+                    {
+                        "attribute": "session_count",
+                        "operator": "GREATER_OR_EQUAL",
+                        "value": 5
+                    }
+                ],
+                [
+                    {
+                        "attribute": "tag",
+                        "key": "vip",
+                        "operator": "EXISTS"
+                    }
+                ]
+            ]
+        },
+        {
+            "id": "9a2b4c6d-1e3f-4a5b-8c7d-0e1f2a3b4c5d",
+            "rules": [
+                [
+                    {
+                        "attribute": "language",
+                        "operator": "IN",
+                        "value": [
+                            "es",
+                            "pt"
+                        ]
+                    },
+                    {
+                        "attribute": "platform",
+                        "operator": "EQUAL",
+                        "value": "ANDROID"
+                    }
+                ]
+            ]
+        }
+    ]
+}

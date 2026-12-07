@@ -16,7 +16,7 @@ internal class FakeCdn : CdnTransport {
         var headEtag: String? = null
     )
 
-    /** host → path (after the host, e.g. "app-1/segments.json") → file. */
+    /** host → path (after the host, e.g. "app-1/segment/segments.json") → file. */
     val hosts = mutableMapOf<String, MutableMap<String, File>>()
     /** host → method → status to answer instead of serving. */
     val statusOverride = mutableMapOf<String, MutableMap<String, Int>>()

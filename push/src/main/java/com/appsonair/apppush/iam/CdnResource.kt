@@ -18,18 +18,18 @@ internal sealed class CdnResource(
     /** Top-level array the file must carry. */
     private val listKey: String
 ) {
-    /** Audience rules for every segment the app's messages reference. Grammar open (Q21). */
-    object Segments : CdnResource("segments.json", "segments", 512L * 1024, "segments")
+    /** Audience rules for every segment the app's messages reference (`segments.schema.json` v1). */
+    object Segments : CdnResource("segment/segments.json", "segments", 512L * 1024, "segments")
 
-    /** Every ACTIVE and SCHEDULED message for the app in [language]. Schema open (Q22). */
+    /** Every ACTIVE and SCHEDULED message for the app in [language] (`inapp.schema.json` v1). */
     data class Messages(val language: String) :
         CdnResource("inapp/$language.json", "inapp_$language", 4L * 1024 * 1024, "messages")
 
     /**
-     * Schema check before a download may replace the saved copy (M27). Until Q21/Q22 are frozen
-     * this checks the envelope only: a JSON object with a supported `v` and the list key as an
-     * array (empty is fine: "nothing to show" is an empty file, never a 404). Returns the
-     * problem, or null when valid.
+     * Schema check before a download may replace the saved copy (M27): a JSON object with a
+     * supported `v` and the list key as an array (empty is fine: "nothing to show" is an empty
+     * file, never a 404). Entries are checked one by one when read, so one bad message or
+     * segment never hides the rest. Returns the problem, or null when valid.
      */
     fun validate(json: JSONObject): String? {
         val v = json.opt("v")

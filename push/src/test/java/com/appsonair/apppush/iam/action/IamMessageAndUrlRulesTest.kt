@@ -92,7 +92,7 @@ class IamMessageAndUrlRulesTest {
 
     @Test
     fun parse_customHtmlFollowsDisplayPosition() {
-        val m = IamMessageParser.parse(message(layout = "HTML", style = JSONObject().put("display_position", "BANNER_TOP"))).message!!
+        val m = IamMessageParser.parse(message(layout = "HTML", style = JSONObject().put("display_position", "TOP"))).message!!
         assertEquals(IamLayout.BANNER_TOP, m.position)
         val fallback = IamMessageParser.parse(message(layout = "HTML")).message!!
         assertEquals(IamLayout.MODAL, fallback.position)

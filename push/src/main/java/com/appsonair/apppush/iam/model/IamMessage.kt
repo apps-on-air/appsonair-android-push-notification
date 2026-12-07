@@ -62,7 +62,7 @@ internal data class IamMessage(
 }
 
 /**
- * Reads one message from `inapp/{lang}.json` (working shape, §4.5, until Q22 is frozen). A message
+ * Reads one message from `inapp/{lang}.json` (`inapp.schema.json` v1). A message
  * that can't be shown (no id or HTML, unknown layout, HTML over 64 KB, a newer bridge) is null,
  * with the reason. Bad individual actions are dropped: a page that names one gets
  * IAM_ACTION_REJECTED, the rest of the message still works.
@@ -122,10 +122,17 @@ internal object IamMessageParser {
             autoDismissSeconds = (json.opt("auto_dismiss_seconds") as? Number)?.toInt()?.takeIf { it in 1..3600 },
             animation = enumOrNull<IamAnimation>(json.opt("animation")) ?: IamAnimation.SLIDE,
             overlayColor = (json.opt("overlay_color") as? String)?.let(::parseCssColor),
-            displayPosition = enumOrNull<IamLayout>(json.opt("display_position"))?.takeIf { it != IamLayout.HTML }
-                ?: IamLayout.MODAL,
+            displayPosition = displayPosition(json.opt("display_position")),
             closeButton = json.opt("close_button") as? Boolean ?: true
         )
+    }
+
+    /** Schema v1 positions TOP / CENTER / BOTTOM / FULL; anything else is a centred card. */
+    private fun displayPosition(raw: Any?): IamLayout = when (raw) {
+        "TOP" -> IamLayout.BANNER_TOP
+        "BOTTOM" -> IamLayout.BANNER_BOTTOM
+        "FULL" -> IamLayout.FULL_SCREEN
+        else -> IamLayout.MODAL
     }
 
     private fun parseAction(json: JSONObject, problems: MutableList<String>): IamAction? {

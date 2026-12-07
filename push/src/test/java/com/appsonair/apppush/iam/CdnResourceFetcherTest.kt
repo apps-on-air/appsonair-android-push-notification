@@ -21,7 +21,7 @@ class CdnResourceFetcherTest {
 
     private companion object {
         const val APP = "app-1"
-        const val SEG = "$APP/segments.json"
+        const val SEG = "$APP/segment/segments.json"
         const val CDN1 = "cdn1.appsonair.com"
         const val CDN2 = "cdn2.appsonair.com"
         const val CDN3 = "cdn3.appsonair.com"
