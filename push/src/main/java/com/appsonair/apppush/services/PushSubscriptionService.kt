@@ -19,6 +19,12 @@ internal object PushSubscriptionService {
 
     @Volatile private var inFlight = false
 
+    // Retries of a registration that failed for a reason worth retrying, in this process.
+    private val RETRY_BACKOFF_MS = longArrayOf(5_000, 15_000, 45_000)
+    private const val MAX_RETRY_AFTER_MS = 5 * 60_000L
+    @Volatile private var retryAttempts = 0
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
     // True while this process's subscription was registered with no push token and none has
     // been sent since. A token that turns up then is PATCHed onto it instead of re-registering.
     @Volatile private var registeredWithoutToken = false
@@ -79,6 +85,8 @@ internal object PushSubscriptionService {
                     // Only an exact 200 clears it; any other outcome leaves it true so the
                     // next launch's registration still reports it.
                     if (result.code == 200) storage.isRegistrationRequired = false
+                    retryAttempts = 0
+
 
                     val previousId = AppPushService.subscriptionId
                     if (id != null) {
@@ -148,11 +156,23 @@ internal object PushSubscriptionService {
                 }
 
                     is PushApiService.Result.Failure -> {
-                        AppPushService.log(
-                            "Registration failed ($reason) — ${result.message}. " +
-                                "Will retry on next app open.",
-                            LogLevel.ERROR
-                        )
+                        if (result.retryable && retryAttempts < RETRY_BACKOFF_MS.size) {
+                            val delayMs = (result.retryAfterMs ?: RETRY_BACKOFF_MS[retryAttempts])
+                                .coerceAtMost(MAX_RETRY_AFTER_MS)
+                            retryAttempts++
+                            AppPushService.log(
+                                "Registration failed ($reason) — ${result.message}. " +
+                                    "Retrying in ${delayMs}ms ($retryAttempts/${RETRY_BACKOFF_MS.size}).",
+                                LogLevel.WARN
+                            )
+                            mainHandler.postDelayed({ register(context, "retry") }, delayMs)
+                        } else {
+                            AppPushService.log(
+                                "Registration failed ($reason) — ${result.message}. " +
+                                    "Will retry on next app open.",
+                                LogLevel.ERROR
+                            )
+                        }
                     }
                 }
             }
