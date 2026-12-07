@@ -19,7 +19,9 @@ internal data class IamStyle(
     /** ARGB; null = the layout's default (dim for MODAL, none for banners). */
     val overlayColor: Int? = null,
     /** Position of a custom-HTML message (B2); MODAL until B2 lands. */
-    val displayPosition: IamLayout = IamLayout.MODAL
+    val displayPosition: IamLayout = IamLayout.MODAL,
+    /** The container draws a close button (§8.8). Off by default: the template may draw its own (Q6). */
+    val closeButton: Boolean = false
 )
 
 internal enum class IamActionType { CLOSE, OPEN_URL, DEEP_LINK, PUSH_PROMPT, LOCATION_PROMPT, NEXT_PAGE, GO_TO_PAGE, CUSTOM }
@@ -117,7 +119,8 @@ internal object IamMessageParser {
             animation = enumOrNull<IamAnimation>(json.opt("animation")) ?: IamAnimation.SLIDE,
             overlayColor = (json.opt("overlay_color") as? String)?.let(::parseCssColor),
             displayPosition = enumOrNull<IamLayout>(json.opt("display_position"))?.takeIf { it != IamLayout.HTML }
-                ?: IamLayout.MODAL
+                ?: IamLayout.MODAL,
+            closeButton = json.opt("close_button") == true
         )
     }
 

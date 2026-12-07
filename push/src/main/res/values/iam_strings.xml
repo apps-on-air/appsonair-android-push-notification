@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accessibility label of the in-app message close button drawn by the SDK. -->
+    <string name="aoa_iam_close">Close</string>
+</resources>

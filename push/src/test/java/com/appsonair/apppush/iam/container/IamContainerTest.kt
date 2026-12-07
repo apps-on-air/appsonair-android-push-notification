@@ -185,6 +185,34 @@ class IamContainerTest {
     }
 
     @Test
+    fun modal_isAtMost480dpWide_and85PercentHigh() {
+        val a = activity()
+        val content = View(a)
+        val c = container(IamLayout.MODAL, content = content)
+        c.attach(a)
+        c.reveal(100_000)
+        val d = a.resources.displayMetrics.density
+        val lp = cardOf(content).layoutParams
+        assertTrue(lp.width <= (480 * d).roundToInt())
+        assertTrue(lp.height <= a.resources.configuration.screenHeightDp * d * 0.86f)
+    }
+
+    @Test
+    fun closeButton_onlyWhenAsked_closesWithCloseButtonReason() {
+        val a = activity()
+        val plain = View(a)
+        container(IamLayout.MODAL, content = plain).apply { attach(a); reveal(100) }
+        assertEquals(1, cardOf(plain).childCount)
+
+        val content = View(a)
+        container(IamLayout.MODAL, IamStyle(closeButton = true, animation = IamAnimation.NONE), content).apply { attach(a); reveal(100) }
+        val button = cardOf(content).getChildAt(1)
+        assertEquals("Close", button.contentDescription)
+        button.performClick()
+        assertEquals(listOf(IamDismissReason.CLOSE_BUTTON), requests)
+    }
+
+    @Test
     fun fullScreen_givesThePageTheWholeScreen() {
         val a = activity()
         val content = View(a)
