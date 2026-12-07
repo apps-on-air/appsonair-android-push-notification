@@ -247,19 +247,43 @@ object AppPushService {
 
         override fun onActivityResumed(activity: Activity) {
             currentActivityRef = WeakReference(activity)
+            resumedActivityRef = WeakReference(activity)
             handleNotificationTapIntent(activity.intent)
 
             checkPermissionChange()
+            PushInternalHooks.activityResumed(activity)
         }
 
         override fun onActivityStarted(activity: Activity) {}
-        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {
+            if (resumedActivityRef?.get() === activity) {
+                resumedActivityRef = null
+                PushInternalHooks.activityPaused(activity)
+            }
+        }
         override fun onActivityStopped(activity: Activity) {}
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
         override fun onActivityDestroyed(activity: Activity) {
             if (currentActivityRef?.get() === activity) currentActivityRef = null
+            if (resumedActivityRef?.get() === activity) {
+                resumedActivityRef = null
+                PushInternalHooks.activityPaused(activity)
+            }
         }
     }
+
+    // Set on resume, cleared on pause: unlike currentActivity, which stays set while the
+    // Activity is paused (a dialog or the permission prompt on top) so the permission request
+    // can still find it.
+    @Volatile private var resumedActivityRef: WeakReference<Activity>? = null
+
+    /**
+     * The Activity in front of the user right now: resumed, not finishing, not destroyed (P11).
+     * Null between Activities, while one is paused, and in the background. In-app messages are
+     * attached only to this one.
+     */
+    internal val resumedActivity: Activity?
+        get() = resumedActivityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
 
     /**
      * Lambda form of [setSilentPushListener], kept for existing integrations. Both are called
