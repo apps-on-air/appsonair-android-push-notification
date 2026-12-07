@@ -42,7 +42,7 @@ class IamContainerTest {
     private fun decor(a: Activity) = a.window.decorView as ViewGroup
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    private fun container(layout: IamLayout, style: IamStyle = IamStyle(animation = IamAnimation.NONE), content: View) =
+    private fun container(layout: IamLayout, style: IamStyle = IamStyle(animation = IamAnimation.NONE, closeButton = false), content: View) =
         IamContainer(layout, style, content, listener)
 
     private fun rootOf(content: View) = (content.parent as ViewGroup).parent as FrameLayout
