@@ -16,6 +16,12 @@ internal interface PushInternalListener {
     /** A new Session started on the device (app launch, or back after more than 30 s away). */
     fun onSessionStarted(startedAtMs: Long) {}
 
+    /** The app came to the foreground (every time, not only on a new Session). Runs after [onSessionStarted]. */
+    fun onForeground() {}
+
+    /** The SDK language changed through `setLanguage()`. */
+    fun onLanguageChanged(language: String) {}
+
     /** `POST /subscriptions` answered with success; [body] is the parsed response. */
     fun onSubscriptionResponse(body: JSONObject) {}
 
@@ -48,6 +54,10 @@ internal object PushInternalHooks {
     }
 
     fun sessionStarted(startedAtMs: Long) = dispatch("onSessionStarted") { it.onSessionStarted(startedAtMs) }
+
+    fun foreground() = dispatch("onForeground") { it.onForeground() }
+
+    fun languageChanged(language: String) = dispatch("onLanguageChanged") { it.onLanguageChanged(language) }
 
     fun subscriptionResponse(body: JSONObject) = dispatch("onSubscriptionResponse") { it.onSubscriptionResponse(body) }
 

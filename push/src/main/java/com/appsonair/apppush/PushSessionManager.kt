@@ -28,6 +28,7 @@ internal object PushSessionManager : DefaultLifecycleObserver {
         AppPushService.checkPermissionChange()
         PushEventQueue.flush()
         PushSessionService.handleForeground()
+        PushInternalHooks.foreground()
     }
 
     override fun onStop(owner: LifecycleOwner) {

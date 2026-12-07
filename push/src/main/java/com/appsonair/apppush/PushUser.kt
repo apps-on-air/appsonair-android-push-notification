@@ -148,6 +148,7 @@ object PushUser {
         AppPushService.storage.putString("language", languageCode)
         AppPushService.log("Language set to: $languageCode")
         PushSubscriptionService.updateLanguage(languageCode)
+        PushInternalHooks.languageChanged(languageCode)
     }
 
     @JvmStatic
