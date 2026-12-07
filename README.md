@@ -29,7 +29,7 @@ AppPushService.requestNotificationPermission(this) // Activity
 
 **Getting started** — [Requirements](#requirements) · [Firebase setup](#firebase-setup) · [Install](#install) · [Quick start](#quick-start)
 
-**Guides** — [Logging](#logging) · [Identity](#identity) · [Consent](#consent) · [Tags](#tags) · [Language](#language) · [Aliases & email](#aliases--email) · [Opt-in / opt-out](#opt-in--opt-out) · [Permission](#permission) · [Foreground display](#foreground-display) · [Silent push](#silent-push) · [Taps](#handling-taps) · [Channels](#channels) · [Dismissing](#dismissing-notifications) · [Badge](#badge-count) · [Rich media](#rich-media)
+**Guides** — [Logging](#logging) · [Identity](#identity) · [Consent](#consent) · [Tags](#tags) · [Language](#language) · [Aliases & email](#aliases--email) · [Opt-in / opt-out](#opt-in--opt-out) · [Permission](#permission) · [Foreground display](#foreground-display) · [Silent push](#silent-push) · [Taps](#handling-taps) · [Channels](#channels) · [Dismissing](#dismissing-notifications) · [Badge](#badge-count) · [Rich media](#rich-media) · [In-app messages](#in-app-messages)
 
 **Reference** — [Payload keys](#payload-reference) · [API](#api-reference) · [Types](#types) · [Troubleshooting](#troubleshooting) · [Security](#security)
 
@@ -590,6 +590,104 @@ PushNotificationHelper.show(context, pushNotification, launchIntent = intent)
 
 ---
 
+## In-app messages
+
+In-app messages are HTML messages you build in the AppsOnAir console and that show inside your app
+while it is open: top or bottom banners, centred modals, full-screen pages and carousels. There is
+nothing to add to your code for them to work; `initialize()` starts them and they show once in-app
+messaging is on for your app.
+
+How it works, in short:
+
+- The registration response says whether in-app messaging is on and which CDNs serve your
+  messages. The SDK downloads two small files per app (`segments.json` and `inapp/{lang}.json`),
+  only when they changed, and keeps them on the device, so messages work offline and on a cold start.
+- Who sees what is decided on the device. Messages show one at a time, highest priority first,
+  on the Activity in front of the user. The SDK never adds views to your layouts: it draws an overlay
+  on the window and follows the user across Activities.
+- Every message is rendered in a locked-down WebView: no navigation, no file or storage access,
+  no JavaScript dialogs. Nothing is shown until the page reports it is laid out.
+
+### Triggers
+
+A message with no trigger shows when the app opens (once per session). Messages with triggers show
+when your app sets matching values. Triggers live in memory for the current app run only.
+
+```kotlin
+PushInAppMessages.addTrigger("screen", "checkout")
+PushInAppMessages.addTriggers(mapOf("cart_items" to 3, "vip" to true))
+PushInAppMessages.removeTrigger("screen")
+PushInAppMessages.clearTriggers()
+```
+
+Values are text (up to 512 characters), numbers or booleans. A message shows again only when a
+trigger it uses changes and its display rules allow it.
+
+### Pausing
+
+```kotlin
+PushInAppMessages.paused = true   // closes the message on screen and holds the rest
+PushInAppMessages.paused = false  // shows what was waiting
+```
+
+Use it around flows that must not be interrupted, such as checkout or onboarding.
+
+### Listeners
+
+```kotlin
+PushInAppMessages.addLifecycleListener(object : IInAppMessageLifecycleListener {
+    override fun onDidDisplay(event: InAppMessageDidDisplayEvent) { /* event.message.messageId */ }
+    override fun onDidDismiss(event: InAppMessageDidDismissEvent) { /* event.reason */ }
+})
+
+PushInAppMessages.addClickListener { event ->
+    val result = event.result
+    when (result.actionType) {
+        InAppMessageActionType.CUSTOM -> openScreen(result.customName, result.customData)
+        else -> Unit
+    }
+}
+```
+
+Click listeners run before the action itself. `actionId` is never null; `customName` and
+`customData` are set for `CUSTOM` actions only.
+
+### Opening URLs yourself
+
+By default the SDK opens `OPEN_URL` actions in the browser (or a Custom Tab when the action asks for
+one and your app includes `androidx.browser`), and `DEEP_LINK` actions only in your own app. To route
+them yourself:
+
+```kotlin
+PushInAppMessages.setUrlHandler { result ->
+    router.open(result.url)
+    true   // handled: the SDK opens nothing
+}
+```
+
+### Permission prompts
+
+A `PUSH_PROMPT` action asks for notification permission (Settings when it can no longer be asked).
+A `LOCATION_PROMPT` action asks for location while the app is in use, **only if your app declares**
+`ACCESS_COARSE_LOCATION` (and `ACCESS_FINE_LOCATION` for precise) in its manifest; the SDK never adds
+location permissions and never reads a location. Get the result with
+`PushInAppMessages.setLocationPermissionListener { granted -> }`.
+
+### Test messages
+
+**Send test** in the console pushes a preview to your test devices. The SDK takes that push before
+your listeners see it and shows the message right away, ignoring triggers, display rules and
+`paused`. If the app is in the background, the preview waits up to 10 minutes for the next time it
+is opened. Previews are not counted in the reports.
+
+### Privacy
+
+With [consent](#consent) required and not given, nothing is downloaded, shown or reported. The SDK
+reports impressions, taps, page views and dismissals against the subscription, never anything typed
+or read on the page.
+
+---
+
 ## Payload reference
 
 A minimal push:
@@ -716,6 +814,18 @@ it and creates a per-sound channel automatically.
 | `logLevel: LogLevel` | Default `NONE`. Assign before `initialize()`. |
 | `setLogLevel(level)` | Java-friendly setter. |
 
+### `PushInAppMessages`
+
+| Member | Description |
+|---|---|
+| `paused: Boolean` | `true` closes the message on screen (`PAUSED`) and holds the rest. Test previews still show. |
+| `addTrigger(key, value)` / `addTriggers(map)` | Set triggers for this app run. Text, numbers or booleans. |
+| `removeTrigger(key)` / `removeTriggers(keys)` / `clearTriggers()` | Remove triggers. |
+| `addLifecycleListener(…)` / `removeLifecycleListener(…)` | Will/did display, will/did dismiss, on the main thread. |
+| `addClickListener(…)` / `removeClickListener(…)` | Taps on actions, before the action runs. |
+| `setUrlHandler(handler)` | Open `OPEN_URL` / `DEEP_LINK` URLs yourself; return `true` when handled. `null` restores the default. |
+| `setLocationPermissionListener(listener)` | Result of a `LOCATION_PROMPT`. |
+
 ### `PushNotificationHelper`
 
 | Member | Description |
@@ -784,6 +894,11 @@ data class PushNotification(
 | `TOKEN_FETCH_FAILED` | FCM token fetch failed | Check SHA-1, API key restrictions |
 | `INSTALLATION_ID_FETCH_FAILED` | Installation ID fetch failed | Enable the Firebase Installations API |
 | `PERMISSION_DENIED` | Notification permission denied | Guide the user to Settings |
+| `IAM_FETCH_FAILED` | No CDN answered for the in-app messages files and none are saved | Check connectivity; the SDK retries |
+| `IAM_RENDER_TIMEOUT` | An in-app message page did not finish loading within 5 s | Check the message in the console; it is retried once |
+| `IAM_RENDER_FAILED` | An in-app message page failed to load or the WebView stopped | Usually transient; check WebView is installed and up to date |
+| `IAM_ACTION_REJECTED` | An in-app message action was unknown, its URL was refused, or the location permission is not declared | Fix the action in the console, or declare the permission |
+| `IAM_UNSUPPORTED_MESSAGE` | An in-app message needs a newer SDK | Update the SDK |
 | `UNKNOWN` | Unexpected | Inspect `error.cause` |
 
 ---
