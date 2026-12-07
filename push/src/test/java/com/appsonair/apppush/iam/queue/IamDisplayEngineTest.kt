@@ -88,7 +88,7 @@ class IamDisplayEngineTest {
         engine = IamDisplayEngine(
             triggers = triggers,
             state = state,
-            eligibility = BasicEligibility(state) { true },
+            eligibility = IamDeviceEligibility(state, consent = { true }),
             displayFactory = { m, l, _ -> FakeDisplay(m, l).also { displays[m.id] = it } },
             resumedActivity = { activity },
             schedule = { delay, task -> Task(now + delay, task).also { tasks += it }.let { t -> Cancellable { t.cancelled = true } } },
