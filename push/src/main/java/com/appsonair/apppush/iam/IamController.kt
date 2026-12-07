@@ -1,18 +1,22 @@
 package com.appsonair.apppush.iam
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushInternalListener
+import com.appsonair.apppush.services.PushApiService
 import org.json.JSONObject
+import java.util.EnumSet
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
- * Receives an applied Subscription config. Later parts of IAM (CDN refresh, triggers, queue,
- * presenter) register here to act on the IAM on/off switch.
+ * Receives an applied Subscription config. Later parts of IAM (triggers, queue, presenter)
+ * register here to act on the IAM on/off switch.
  */
 internal fun interface IamConfigListener {
     /**
@@ -22,64 +26,200 @@ internal fun interface IamConfigListener {
     fun onConfigApplied(previous: IamSubscriptionConfig, current: IamSubscriptionConfig)
 }
 
+/** Told when the content of the saved files in the snapshot changed (not on a mere re-check). */
+internal fun interface IamSnapshotListener {
+    /** Runs on the `aoa-iam` executor. */
+    fun onSnapshotChanged(previous: IamSnapshot, current: IamSnapshot)
+}
+
 /**
- * Owns in-app messaging state. Every state change runs on one serial executor (`aoa-iam`), and
- * the current config is an immutable value swapped through a volatile field, so readers on any
- * thread see one whole config (§8.4).
+ * Everything IAM decides from, as one immutable value: the Subscription config and the two
+ * saved CDN files (§8.4). Swapped whole, so a reader never sees a half-updated state.
+ */
+internal data class IamSnapshot(
+    val config: IamSubscriptionConfig = IamSubscriptionConfig(),
+    val segments: CachedCdnFile? = null,
+    val messages: CachedCdnFile? = null,
+    /** Language of [messages]: the first of the fallback chain that had a file. */
+    val messagesLanguage: String? = null,
+    /** Server time minus device time from the last CDN `Date` header; 0 until one is seen. */
+    val clockOffsetMs: Long = 0
+) {
+    /**
+     * Both files were checked successfully within the last 72 h (M27). Past that, nothing is
+     * eligible until a check succeeds.
+     */
+    fun isFresh(nowMs: Long): Boolean {
+        val oldest = minOf(segments?.meta?.fetchedAtMs ?: return false, messages?.meta?.fetchedAtMs ?: return false)
+        return nowMs - oldest <= STALE_LIMIT_MS
+    }
+
+    companion object {
+        const val STALE_LIMIT_MS = 72 * 60 * 60 * 1000L
+    }
+}
+
+/**
+ * Owns in-app messaging state. Every state change runs on one serial executor (`aoa-iam`);
+ * downloads run on a small IO pool and post their results back. The current state is an
+ * immutable [IamSnapshot] behind a volatile field (§8.4).
  *
- * A2 scope: load the saved config on start, apply each Subscription response, and report IAM
- * on/off transitions. CDN refresh (A3), eligibility (A4), triggers and queue (A5) and the
- * presenter (A6/A7) hang off [IamConfigListener].
+ * Done so far: the Subscription config (A2) and the CDN refresh and cache (A3). Eligibility (A4),
+ * triggers and queue (A5) and the presenter (A6/A7) hang off the listeners.
  */
 internal object IamController : PushInternalListener {
 
-    /** The config in force. Never-received default (IAM off) until one is loaded or received. */
-    @Volatile var config: IamSubscriptionConfig = IamSubscriptionConfig()
+    /** Used only while no `cdnDomains` list has been saved (M29; domain open, Q26). */
+    const val DEFAULT_CDN_DOMAIN = "blob.appsonair.com"
+
+    /** Minimum time between foreground re-checks of the files (Q24, 15 min to start). */
+    const val FOREGROUND_MIN_INTERVAL_MS = 15 * 60 * 1000L
+
+    /** Waits after a refresh failed on every CDN; at most this many per Session (§8.4). */
+    private val RETRY_DELAYS_MS = longArrayOf(5_000, 15_000, 45_000)
+
+    private enum class Kind { SEGMENTS, MESSAGES }
+
+    @Volatile var snapshot: IamSnapshot = IamSnapshot()
         private set
 
-    /** Test seams. */
+    /** The config in force. Never-received default (IAM off) until one is loaded or received. */
+    val config: IamSubscriptionConfig get() = snapshot.config
+
+    // Test seams.
     internal var executor: Executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "aoa-iam").apply { isDaemon = true }
     }
+    internal var ioExecutor: Executor = Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "aoa-iam-io").apply { isDaemon = true }
+    }
     internal var clock: () -> Long = { System.currentTimeMillis() }
+    internal var transport: CdnTransport? = null
+    internal var scheduler: (delayMs: Long, task: Runnable) -> Unit = { delayMs, task ->
+        mainHandler.postDelayed(task, delayMs)
+    }
+    internal var languageProvider: () -> String = { AppPushService.language }
+    internal var consentProvider: () -> Boolean = { AppPushService.hasConsent }
 
-    private val listeners = CopyOnWriteArrayList<IamConfigListener>()
-    private var store: IamConfigStore? = null
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val configListeners = CopyOnWriteArrayList<IamConfigListener>()
+    private val snapshotListeners = CopyOnWriteArrayList<IamSnapshotListener>()
+    private var configStore: IamConfigStore? = null
+    private var fileStore: IamFileStore? = null
+    private var fetcher: CdnResourceFetcher? = null
     @Volatile private var started = false
 
-    fun addConfigListener(listener: IamConfigListener) { listeners.addIfAbsent(listener) }
-    fun removeConfigListener(listener: IamConfigListener) { listeners.remove(listener) }
+    // Touched on aoa-iam only.
+    private val running = EnumSet.noneOf(Kind::class.java)
+    private val rerun = EnumSet.noneOf(Kind::class.java)
+    private var retriesThisSession = 0
+    /** Bumped to cancel scheduled retries (IAM off, consent withdrawn). */
+    private var retryGeneration = 0
+    private var foregroundsSeen = 0
+
+    fun addConfigListener(listener: IamConfigListener) { configListeners.addIfAbsent(listener) }
+    fun removeConfigListener(listener: IamConfigListener) { configListeners.remove(listener) }
+    fun addSnapshotListener(listener: IamSnapshotListener) { snapshotListeners.addIfAbsent(listener) }
+    fun removeSnapshotListener(listener: IamSnapshotListener) { snapshotListeners.remove(listener) }
 
     /**
-     * Called from `AppPushService.initialize()`, before registration. Loads the saved config so
-     * a slow or failed Subscription call never delays the first message (cold start, §8.4).
+     * Called from `AppPushService.initialize()`, before registration. Loads the saved config and
+     * files so a slow or failed Subscription call never delays the first message (cold start).
+     * On a first install, prefetches both files from the default CDN; nothing shows until
+     * `isIAMEnabled` arrives (M29).
      */
     fun start(context: Context, appId: String) {
         synchronized(this) {
             if (started) return
             started = true
         }
-        val store = IamConfigStore(context.applicationContext, appId).also { this.store = it }
+        val app = context.applicationContext
+        configStore = IamConfigStore(app, appId)
+        val files = IamFileStore(IamConfigStore.dir(app)).also { fileStore = it }
+        // The files live under the app id: without one there is nothing to fetch. initialize()
+        // already logs the missing manifest entry as an error.
+        fetcher = if (appId.isBlank()) null
+        else CdnResourceFetcher(transport ?: OkHttpCdnTransport(PushApiService.client), files, appId) { clock() }
         PushInternalHooks.add(this)
+
         executor.execute {
-            val saved = store.load() ?: return@execute
-            val previous = config
-            config = saved
+            val savedConfig = configStore?.load()
+            val (language, messages) = loadSavedMessages(languageProvider())
+            val loaded = IamSnapshot(
+                config = savedConfig ?: IamSubscriptionConfig(),
+                segments = files.load(CdnResource.Segments),
+                messages = messages,
+                messagesLanguage = language
+            )
+            val previous = snapshot
+            snapshot = loaded
             AppPushService.log(
-                "IAM: saved config loaded. enabled=${saved.isIAMEnabled} cdnDomains=${saved.cdnDomains}",
+                "IAM: started. enabled=${loaded.config.isIAMEnabled} cdnDomains=${loaded.config.cdnDomains} " +
+                    "segments=${loaded.segments != null} messages=${loaded.messagesLanguage}",
                 LogLevel.DEBUG
             )
-            notifyApplied(previous, saved)
+            if (savedConfig != null) notifyConfig(previous.config, loaded.config)
+            if (loaded.segments != null || loaded.messages != null) notifySnapshot(previous, loaded)
+            if (isFirstLaunch(loaded.config)) refresh(Kind.entries, "first launch prefetch")
         }
     }
 
+    // MARK: - Hooks from the push core
+
     override fun onSubscriptionResponse(body: JSONObject) {
         if (!started) return
-        executor.execute { apply(body) }
+        executor.execute { applyConfig(body) }
     }
 
-    private fun apply(body: JSONObject) {
-        val previous = config
+    override fun onSessionStarted(startedAtMs: Long) {
+        if (!started) return
+        executor.execute { retriesThisSession = 0 }
+    }
+
+    override fun onForeground() {
+        if (!started) return
+        executor.execute {
+            // The launch foreground is covered by the registration that follows it.
+            if (++foregroundsSeen == 1) return@execute
+            if (!snapshot.config.isIAMEnabled) return@execute
+            val lastCheck = minOf(
+                snapshot.segments?.meta?.fetchedAtMs ?: 0L,
+                snapshot.messages?.meta?.fetchedAtMs ?: 0L
+            )
+            if (clock() - lastCheck < FOREGROUND_MIN_INTERVAL_MS) return@execute
+            refresh(Kind.entries, "foreground")
+        }
+    }
+
+    override fun onLanguageChanged(language: String) {
+        if (!started) return
+        executor.execute {
+            val wanted = CdnResource.languageCandidates(language).first()
+            if (wanted != snapshot.messagesLanguage) {
+                // Show the new language's saved file, if any, until the refresh answers.
+                val (savedLanguage, saved) = loadSavedMessages(language)
+                swap(snapshot.copy(messages = saved, messagesLanguage = savedLanguage), contentChanged = true)
+            }
+            refresh(listOf(Kind.MESSAGES), "language changed to $language")
+        }
+    }
+
+    override fun onConsentChanged(granted: Boolean) {
+        if (!started) return
+        executor.execute {
+            if (!granted) {
+                retryGeneration++
+                AppPushService.log("IAM: consent withdrawn — fetches stopped. Saved files kept.", LogLevel.INFO)
+            } else if (snapshot.config.isIAMEnabled) {
+                refresh(Kind.entries, "consent given")
+            }
+        }
+    }
+
+    // MARK: - Config (A2)
+
+    private fun applyConfig(body: JSONObject) {
+        val previous = snapshot.config
         val result = SubscriptionConfigParser.parse(body, previous, clock())
         if (result.warnings.isNotEmpty()) {
             AppPushService.log(
@@ -89,8 +229,8 @@ internal object IamController : PushInternalListener {
         }
         val next = result.config
         // Used for this run even if the write fails; the next response tries the write again.
-        store?.save(next)
-        config = next
+        configStore?.save(next)
+        snapshot = snapshot.copy(config = next)
 
         when {
             previous.isIAMEnabled && !next.isIAMEnabled ->
@@ -100,11 +240,148 @@ internal object IamController : PushInternalListener {
             else ->
                 AppPushService.log("IAM: config applied. enabled=${next.isIAMEnabled}", LogLevel.DEBUG)
         }
-        notifyApplied(previous, next)
+        notifyConfig(previous, next)
+
+        if (next.isIAMEnabled) {
+            // Every Subscription response re-checks both files (M3).
+            refresh(Kind.entries, "subscription response")
+        } else {
+            retryGeneration++
+        }
     }
 
-    private fun notifyApplied(previous: IamSubscriptionConfig, current: IamSubscriptionConfig) {
-        for (listener in listeners) {
+    // MARK: - CDN refresh (A3)
+
+    private fun isFirstLaunch(config: IamSubscriptionConfig) = !config.isReceived && config.cdnDomains.isEmpty()
+
+    private fun mayFetch(): Boolean {
+        val config = snapshot.config
+        return started && consentProvider() && (config.isIAMEnabled || isFirstLaunch(config))
+    }
+
+    private fun domains(): List<String> = snapshot.config.cdnDomains.ifEmpty { listOf(DEFAULT_CDN_DOMAIN) }
+
+    /** Starts a refresh of each kind, or marks it to run again if one is already in flight. aoa-iam only. */
+    private fun refresh(kinds: List<Kind>, reason: String) {
+        val fetcher = fetcher ?: return
+        for (kind in kinds) {
+            if (!mayFetch()) {
+                AppPushService.log("IAM: $kind refresh skipped ($reason) — IAM off or no consent.", LogLevel.DEBUG)
+                continue
+            }
+            if (kind in running) {
+                rerun += kind
+                continue
+            }
+            running += kind
+            val domains = domains()
+            val language = languageProvider()
+            AppPushService.log("IAM: refreshing $kind ($reason).", LogLevel.DEBUG)
+            ioExecutor.execute {
+                val (resource, outcome) = try {
+                    when (kind) {
+                        Kind.SEGMENTS -> CdnResource.Segments to fetcher.fetch(CdnResource.Segments, domains)
+                        Kind.MESSAGES -> fetchMessages(fetcher, language, domains)
+                    }
+                } catch (t: Throwable) {
+                    AppPushService.log("IAM: $kind refresh crashed.", LogLevel.ERROR, t)
+                    null to FetchOutcome.Failed(t.toString(), allNotFound = false)
+                }
+                executor.execute { onFetched(kind, resource, outcome, fetcher.clockOffsetMs) }
+            }
+        }
+    }
+
+    /** Walks the language chain; moves on only when every CDN said the file does not exist. */
+    private fun fetchMessages(
+        fetcher: CdnResourceFetcher,
+        language: String,
+        domains: List<String>
+    ): Pair<CdnResource, FetchOutcome> {
+        val candidates = CdnResource.languageCandidates(language)
+        for ((i, lang) in candidates.withIndex()) {
+            val resource = CdnResource.Messages(lang)
+            val outcome = fetcher.fetch(resource, domains)
+            val last = i == candidates.lastIndex
+            if (!last && outcome is FetchOutcome.Failed && outcome.allNotFound) {
+                AppPushService.log("IAM: no messages file for \"$lang\" — trying \"${candidates[i + 1]}\".", LogLevel.DEBUG)
+                continue
+            }
+            return resource to outcome
+        }
+        error("languageCandidates is never empty")
+    }
+
+    private fun onFetched(kind: Kind, resource: CdnResource?, outcome: FetchOutcome, clockOffsetMs: Long?) {
+        running -= kind
+        val current = snapshot
+        val language = (resource as? CdnResource.Messages)?.language
+        var next = current.copy(clockOffsetMs = clockOffsetMs ?: current.clockOffsetMs)
+        var contentChanged = false
+
+        when (outcome) {
+            is FetchOutcome.Updated -> {
+                next = next.with(kind, outcome.file, language)
+                contentChanged = true
+            }
+            is FetchOutcome.Unchanged -> {
+                val held = if (kind == Kind.SEGMENTS) current.segments
+                else current.messages.takeIf { current.messagesLanguage == language }
+                // Unchanged against a file not in memory (another language): read it from disk.
+                val file = held?.let { CachedCdnFile(it.body, it.json, outcome.meta) }
+                    ?: resource?.let { fileStore?.load(it) }
+                if (file != null) {
+                    contentChanged = held == null
+                    next = next.with(kind, file, language)
+                }
+            }
+            is FetchOutcome.Failed -> scheduleRetry(kind)
+        }
+        swap(next, contentChanged)
+
+        if (kind in rerun) {
+            rerun -= kind
+            refresh(listOf(kind), "requested again while running")
+        }
+    }
+
+    private fun IamSnapshot.with(kind: Kind, file: CachedCdnFile, language: String?) = when (kind) {
+        Kind.SEGMENTS -> copy(segments = file)
+        Kind.MESSAGES -> copy(messages = file, messagesLanguage = language)
+    }
+
+    private fun scheduleRetry(kind: Kind) {
+        if (retriesThisSession >= RETRY_DELAYS_MS.size) {
+            AppPushService.log("IAM: $kind retries used up for this session — next try on a later check.", LogLevel.DEBUG)
+            return
+        }
+        val delayMs = RETRY_DELAYS_MS[retriesThisSession++]
+        val generation = retryGeneration
+        AppPushService.log("IAM: retrying $kind in ${delayMs}ms.", LogLevel.DEBUG)
+        scheduler(delayMs, Runnable {
+            executor.execute { if (generation == retryGeneration) refresh(listOf(kind), "retry") }
+        })
+    }
+
+    /** The first language in the chain that has a valid saved file. */
+    private fun loadSavedMessages(language: String): Pair<String?, CachedCdnFile?> {
+        val store = fileStore ?: return null to null
+        for (lang in CdnResource.languageCandidates(language)) {
+            store.load(CdnResource.Messages(lang))?.let { return lang to it }
+        }
+        return null to null
+    }
+
+    // MARK: - State and listeners
+
+    private fun swap(next: IamSnapshot, contentChanged: Boolean) {
+        val previous = snapshot
+        snapshot = next
+        if (contentChanged) notifySnapshot(previous, next)
+    }
+
+    private fun notifyConfig(previous: IamSubscriptionConfig, current: IamSubscriptionConfig) {
+        for (listener in configListeners) {
             try {
                 listener.onConfigApplied(previous, current)
             } catch (t: Throwable) {
@@ -113,12 +390,30 @@ internal object IamController : PushInternalListener {
         }
     }
 
+    private fun notifySnapshot(previous: IamSnapshot, current: IamSnapshot) {
+        for (listener in snapshotListeners) {
+            try {
+                listener.onSnapshotChanged(previous, current)
+            } catch (t: Throwable) {
+                AppPushService.log("IAM: snapshot listener threw — skipped.", LogLevel.ERROR, t)
+            }
+        }
+    }
+
     /** Puts the controller back to its first-launch state. Tests only. */
     internal fun resetForTests() {
         PushInternalHooks.remove(this)
-        listeners.clear()
-        store = null
-        config = IamSubscriptionConfig()
+        configListeners.clear()
+        snapshotListeners.clear()
+        configStore = null
+        fileStore = null
+        fetcher = null
+        snapshot = IamSnapshot()
+        running.clear()
+        rerun.clear()
+        retriesThisSession = 0
+        retryGeneration++
+        foregroundsSeen = 0
         started = false
     }
 }

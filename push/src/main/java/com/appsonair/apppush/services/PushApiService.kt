@@ -24,7 +24,8 @@ internal object PushApiService {
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-    private val client: OkHttpClient by lazy {
+    /** Shared with the IAM CDN client, which derives its own timeouts with newBuilder(). */
+    internal val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
