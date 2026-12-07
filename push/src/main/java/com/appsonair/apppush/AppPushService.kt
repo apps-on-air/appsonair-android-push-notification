@@ -664,20 +664,37 @@ object AppPushService {
     var consentRequired: Boolean
         get() = if (isInitialized) storage.getBoolean("consent_required", _consentRequired) else _consentRequired
         set(value) {
+            val before = hasConsent
             _consentRequired = value
             if (isInitialized) storage.putBoolean("consent_required", value)
+            notifyConsentIfChanged(before)
         }
 
     @JvmStatic
     var consentGiven: Boolean
         get() = if (isInitialized) storage.getBoolean("consent_given", _consentGiven) else _consentGiven
         set(value) {
+            val before = hasConsent
             _consentGiven = value
             if (isInitialized) {
                 storage.putBoolean("consent_given", value)
                 log("Consent ${if (value) "given" else "revoked"}.")
             }
+            notifyConsentIfChanged(before)
         }
+
+    /**
+     * True when the SDK may collect data and show in-app messages: consent is not required, or
+     * it was given (P6). In-app messaging reads this before every fetch, display and event, and
+     * follows [PushInternalHooks.consentChanged] for withdrawal (M37).
+     */
+    internal val hasConsent: Boolean
+        get() = !consentRequired || consentGiven
+
+    private fun notifyConsentIfChanged(before: Boolean) {
+        val after = hasConsent
+        if (after != before) PushInternalHooks.consentChanged(after)
+    }
 
     /**
      * Returns `true` if the user has granted notification permission.
