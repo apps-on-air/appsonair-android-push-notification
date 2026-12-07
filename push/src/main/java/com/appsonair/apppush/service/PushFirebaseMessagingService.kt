@@ -8,6 +8,8 @@ import android.util.LruCache
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.PushSessionManager
 import com.appsonair.apppush.LogLevel
+import com.appsonair.apppush.iam.IamRuntime
+import com.appsonair.apppush.iam.events.IamPreviews
 import com.appsonair.apppush.NotificationWillDisplayEvent
 import com.appsonair.apppush.PushNotification
 import com.appsonair.apppush.notification.PushNotificationHelper
@@ -131,6 +133,15 @@ class PushFirebaseMessagingService : FirebaseMessagingService() {
                 "Duplicate notification ignored (already handled): notification_id=$notificationId",
                 LogLevel.INFO
             )
+            return
+        }
+
+        // In-app message test preview (P10): consumed here, before the silent branch and any
+        // host listener, so the app never sees it as a push. Needs initialize() to have run.
+        if (message.data.containsKey(IamPreviews.PREVIEW_KEY)) {
+            if (!IamRuntime.handlePreviewPush(message.data)) {
+                AppPushService.log("IAM: test preview arrived before initialize() — ignored.", LogLevel.INFO)
+            }
             return
         }
 

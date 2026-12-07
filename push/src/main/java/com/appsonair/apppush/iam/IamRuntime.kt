@@ -13,11 +13,13 @@ import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.PushError
 import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushInternalListener
+import com.appsonair.apppush.PushSessionManager
 import com.appsonair.apppush.iam.action.AndroidActionEffects
 import com.appsonair.apppush.iam.action.IamDismissReason
 import com.appsonair.apppush.iam.container.IamPresenter
 import com.appsonair.apppush.iam.container.IamPresenterListener
 import com.appsonair.apppush.iam.events.IamEventQueue
+import com.appsonair.apppush.iam.events.IamPreviews
 import com.appsonair.apppush.iam.events.IamPublicEvents
 import com.appsonair.apppush.iam.events.toPublic
 import com.appsonair.apppush.iam.model.IamMessage
@@ -57,6 +59,8 @@ internal object IamRuntime : PushInternalListener {
         }
 
     @Volatile var engine: IamDisplayEngine? = null
+        private set
+    @Volatile var previews: IamPreviews? = null
         private set
     private var events: IamEventQueue? = null
 
@@ -103,6 +107,11 @@ internal object IamRuntime : PushInternalListener {
         )
         e.paused = pausedValue
         engine = e
+        previews = IamPreviews(
+            show = { e.showPreview(it) },
+            isForeground = { PushSessionManager.isForeground && AppPushService.resumedActivity != null },
+            runOnMain = { main.post(it) }
+        )
         PushInternalHooks.add(this)
         triggers.addListener { keys -> onMain { e.onTriggersChanged(keys) } }
         IamController.addSnapshotListener { _, current -> publish(current) }
@@ -112,6 +121,9 @@ internal object IamRuntime : PushInternalListener {
         // The process may already be in the foreground (late initialize()).
         if (AppPushService.resumedActivity != null) onMain { e.onSessionStarted() }
     }
+
+    /** From the FCM service before anything else sees the push. True = it was a preview. */
+    fun handlePreviewPush(data: Map<String, String>): Boolean = previews?.handlePush(data) ?: false
 
     /** aoa-iam: parse the messages if the file changed, then hand the snapshot to main. */
     private fun publish(snapshot: IamSnapshot) {
@@ -158,7 +170,10 @@ internal object IamRuntime : PushInternalListener {
     override fun onSessionStarted(startedAtMs: Long) = onMain { engine?.onSessionStarted() }
     override fun onForeground() {
         events?.flush()
-        onMain { engine?.onForeground() }
+        onMain {
+            engine?.onForeground()
+            previews?.onForeground()
+        }
     }
     override fun onBackground() = onMain { engine?.onBackground() }
     override fun onActivityResumed(activity: Activity) = onMain { engine?.onActivityResumed() }
@@ -182,6 +197,7 @@ internal object IamRuntime : PushInternalListener {
     internal fun resetForTests() {
         PushInternalHooks.remove(this)
         engine = null
+        previews = null
         events = null
         parsed = emptyList()
         parsedFrom = null
