@@ -600,9 +600,12 @@ messaging is on for your app.
 How it works, in short:
 
 - The registration response says whether in-app messaging is on and which CDNs serve your
-  messages. The SDK downloads two small files per app (`segments.json` and `inapp/{lang}.json`),
+  messages. The SDK downloads two small files per app (`segment/segments.json` and `inapp/{lang}.json`),
   only when they changed, and keeps them on the device, so messages work offline and on a cold start.
-- Who sees what is decided on the device. Messages show one at a time, highest priority first,
+- Who sees what is decided on the device. A message can target everyone, segments built in the
+  console (user tags set with `PushUser.addTag`, session count, total time in the app, language,
+  app version, platform), specific people or your test devices.
+- Messages show one at a time, highest priority first,
   on the Activity in front of the user. The SDK never adds views to your layouts: it draws an overlay
   on the window and follows the user across Activities.
 - Every message is rendered in a locked-down WebView: no navigation, no file or storage access,
