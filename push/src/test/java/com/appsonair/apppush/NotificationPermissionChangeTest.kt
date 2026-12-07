@@ -121,6 +121,8 @@ class NotificationPermissionChangeTest {
         // A PATCH needs a subscription id; the real one arrives with the POST /subscriptions
         // response, which registration is not asked to perform here.
         AppPushService.subscriptionId = "sub-test-1"
+        // enabled follows the permission only once there is a token to deliver to.
+        AppPushService.storage.saveFcmToken("fcm-token-test")
 
         controller = Robolectric.buildActivity(Activity::class.java).setup()
         // setup() records the baseline (enabled=false) and must not report anything itself.
@@ -215,6 +217,28 @@ class NotificationPermissionChangeTest {
 
         assertEquals("expected a single PATCH on return, got $requests", 1, patches.size)
         assertEquals(true, (patches.single().third as JSONObject).get("enabled"))
+    }
+
+    // MARK: - No token yet
+
+    @Test
+    fun grantedWithoutToken_notifiesObserverButSendsNoPatch() {
+        // Registered without a token (no Firebase, or the fetch failed): the backend keeps
+        // enabled=false until the token arrives, which sends the current value with it.
+        AppPushService.storage.prefs.edit().remove("fcm_token").commit()
+        val observed = mutableListOf<Boolean>()
+        AppPushService.Notifications.addPermissionObserver(
+            object : INotificationPermissionObserver {
+                override fun onNotificationPermissionDidChange(permission: Boolean) {
+                    observed += permission
+                }
+            }
+        )
+
+        grantPermissionViaSystemDialog()
+
+        assertEquals(listOf(true), observed)
+        assertTrue("expected no PATCH, got $requests", patches.isEmpty())
     }
 
     // MARK: - The reverse transition

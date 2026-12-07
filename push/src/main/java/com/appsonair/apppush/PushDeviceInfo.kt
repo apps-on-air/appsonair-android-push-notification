@@ -3,6 +3,7 @@ package com.appsonair.apppush
 import android.content.Context
 import android.os.Build
 import com.appsonair.core.services.CoreService
+import com.appsonair.apppush.services.PushSubscriptionService
 import com.appsonair.apppush.utils.StringConst
 import java.io.File
 
@@ -36,9 +37,12 @@ internal object PushDeviceInfo {
             // registration and event reports always agree.
             "device_id"      to AppPushService.storage.deviceId,
             "platform"       to StringConst.Platform,
+            // Empty when there is no token yet (no Firebase, fetch failed): IAM still needs the
+            // subscription. The token is PATCHed on when it arrives (P1).
             "push_token"     to (AppPushService.storage.getFcmToken() ?: ""),
             // OS notification permission — not the app's opt-out, which is is_opted_out below.
-            "enabled"        to PushNotifications.permission(context),
+            // Always false without a token: the device cannot receive push yet.
+            "enabled"        to PushSubscriptionService.enabledFor(context),
             "sdk_version"    to SDK_VERSION,
             "app_version"    to metadata.optString("appVersion"),
             "build_number"   to metadata.optInt("buildVersionNumber"),

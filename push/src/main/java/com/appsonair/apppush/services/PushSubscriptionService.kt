@@ -19,13 +19,37 @@ internal object PushSubscriptionService {
 
     @Volatile private var inFlight = false
 
+    // True while this process's subscription was registered with no push token and none has
+    // been sent since. A token that turns up then is PATCHed onto it instead of re-registering.
+    @Volatile private var registeredWithoutToken = false
+
+    /**
+     * The `enabled` value sent to the backend: the OS notification permission, but only once
+     * there is a push token to deliver to. A device registered without a token (no Firebase,
+     * token fetch failed) is not reachable by push whatever the permission says (P1).
+     */
+    fun enabledFor(context: Context): Boolean =
+        !AppPushService.storage.getFcmToken().isNullOrBlank() && PushNotifications.permission(context)
+
+    /** A subscription exists from a tokenless registration, and the token has not reached it yet. */
+    fun hasTokenlessSubscription(): Boolean =
+        registeredWithoutToken && !AppPushService.subscriptionId.isNullOrBlank()
+
+    /** Sends a token that arrived after a tokenless registration: PATCH the token, then `enabled`. */
+    fun attachToken(context: Context, token: String) {
+        registeredWithoutToken = false
+        AppPushService.log("Attaching push token to the tokenless subscription.", LogLevel.INFO)
+        updateToken(token)
+        updateEnabled(enabledFor(context))
+    }
+
+    /**
+     * POST /subscriptions. Runs with or without a push token: IAM needs the subscription and its
+     * response even when Firebase is missing or the token fetch failed (P1). Without a token it
+     * sends `push_token: ""` and `enabled: false`; the token is PATCHed on when it arrives.
+     */
     fun register(context: Context, reason: String) {
         val storage = AppPushService.storage
-
-        if (storage.getFcmToken().isNullOrBlank()) {
-            AppPushService.log("Registration skipped ($reason) — no FCM token yet.", LogLevel.DEBUG)
-            return
-        }
 
         synchronized(this) {
             if (inFlight) {
@@ -63,6 +87,8 @@ internal object PushSubscriptionService {
                         // otherwise a cold-start notification tap is reported with a null
                         // subscription_id until this registration completes again.
                         storage.putString(KEY_SUBSCRIPTION_ID, id)
+                        registeredWithoutToken =
+                            (payload[StringConst.PushTokenKey] as? String).isNullOrBlank()
                     }
 
                         val sessionId = result.body.optString(StringConst.SessionIdResponseKey)
@@ -144,7 +170,7 @@ internal object PushSubscriptionService {
      * of the skipped updates, so a value set and then undone in the window sends nothing.
      */
     private fun syncFieldsChangedInFlight(context: Context, sent: Map<String, Any>) {
-        val enabled = PushNotifications.permission(context)
+        val enabled = enabledFor(context)
         if (sent[StringConst.EnabledKey] != enabled) {
             AppPushService.log("Permission changed during registration — syncing enabled=$enabled.", LogLevel.INFO)
             updateEnabled(enabled)
@@ -153,6 +179,7 @@ internal object PushSubscriptionService {
         val token = AppPushService.storage.getFcmToken()
         if (!token.isNullOrBlank() && sent[StringConst.PushTokenKey] != token) {
             AppPushService.log("Push token changed during registration — syncing.", LogLevel.INFO)
+            registeredWithoutToken = false
             updateToken(token)
         }
 
@@ -405,6 +432,7 @@ internal object PushSubscriptionService {
             when (result) {
                 is PushApiService.Result.Success -> {
                     AppPushService.subscriptionId = null
+                    registeredWithoutToken = false
                     storage.prefs.edit()
                         .remove(KEY_SUBSCRIPTION_ID)
                         .commit()

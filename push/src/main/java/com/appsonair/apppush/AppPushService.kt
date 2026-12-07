@@ -193,6 +193,8 @@ object AppPushService {
                     message = FIREBASE_SETUP_MESSAGE
                 )
             )
+            // No token will ever come, but in-app messages still need the subscription.
+            registerWithFallbackOnce()
         }
     }
 
@@ -339,21 +341,31 @@ object AppPushService {
 
     private fun retryDelayMs(attempt: Int): Long = TOKEN_RETRY_BACKOFF_MS * (attempt + 1)
 
-    // Set once per process when a failed fetch falls back to registering the cached token.
-    @Volatile private var registeredWithCachedToken = false
+    // Set once per process when there is no fresh token and registration falls back to the
+    // cached token, or to none.
+    @Volatile private var registeredWithFallback = false
 
     /**
-     * A fetch failed, but a token from an earlier launch is stored: register with it now, so
-     * the device stays reachable while retries run (as OneSignal does). Once per process, and
-     * only on failure — doing it up front would race the normal fetch's registration, which
-     * register() skips while one is in flight. A later successful fetch re-registers with the
-     * fresh token; tokens rarely change, so that's usually the same one.
+     * No fresh token (fetch failed, or Firebase is missing): register anyway, once per process,
+     * so the device keeps its subscription and in-app messages get their config.
+     *
+     * - A token from an earlier launch is stored: register with it, so the device stays
+     *   reachable while retries run (as OneSignal does). A later successful fetch re-registers
+     *   with the fresh token; tokens rarely change, so that's usually the same one.
+     * - No token at all: register without one (P1). A token that arrives later is PATCHed on.
+     *
+     * Only on failure — doing it up front would race the normal fetch's registration, which
+     * register() skips while one is in flight.
      */
-    private fun registerWithCachedTokenOnce() {
-        if (registeredWithCachedToken) return
+    private fun registerWithFallbackOnce() {
+        if (registeredWithFallback) return
+        registeredWithFallback = true
         val cached = storage.getFcmToken()
-        if (cached.isNullOrBlank()) return
-        registeredWithCachedToken = true
+        if (cached.isNullOrBlank()) {
+            log("No push token — registering without one so in-app messaging still works.", LogLevel.WARN)
+            PushSubscriptionService.register(appContext, "no token")
+            return
+        }
         log("Token fetch failed — registering with the token cached from an earlier launch.", LogLevel.WARN)
         PushSubscriptionService.register(appContext, "cached token")
         notifyTokenUpdated(cached)
@@ -370,6 +382,7 @@ object AppPushService {
                     cause = error
                 )
             )
+            registerWithFallbackOnce()
             return
         }
 
@@ -379,7 +392,7 @@ object AppPushService {
                 val reason = exception?.message ?: "Unknown error"
                 log("FCM token fetch failed: $reason", LogLevel.ERROR, exception)
 
-                registerWithCachedTokenOnce()
+                registerWithFallbackOnce()
 
                 if (isFisAuthError(exception)) {
                     log(FIS_AUTH_ERROR_MESSAGE, LogLevel.ERROR)
@@ -482,7 +495,12 @@ object AppPushService {
             return
         }
         saveAndAnnounceToken(token)
-        PushSubscriptionService.register(appContext, "token")
+        if (PushSubscriptionService.hasTokenlessSubscription()) {
+            // Registered without a token earlier in this process: send just the token.
+            PushSubscriptionService.attachToken(appContext, token)
+        } else {
+            PushSubscriptionService.register(appContext, "token")
+        }
         notifyTokenUpdated(token)
     }
 
@@ -929,7 +947,9 @@ object AppPushService {
         val prev = previousPermission
         if (prev != null && prev != current) {
             permissionObservers.forEach { it.onNotificationPermissionDidChange(current) }
-            PushSubscriptionService.updateEnabled(current)
+            // Without a token the backend keeps enabled=false whatever the permission says; the
+            // value goes out with the token when it arrives (PushSubscriptionService.attachToken).
+            if (!storage.getFcmToken().isNullOrBlank()) PushSubscriptionService.updateEnabled(current)
         }
         previousPermission = current
     }
