@@ -70,6 +70,7 @@ internal data class IamMessage(
 internal object IamMessageParser {
 
     const val MAX_HTML_BYTES = 64 * 1024
+    const val NEEDS_NEWER_BRIDGE = "needs bridge"
     private const val MAX_DATA_KEYS = 10
     private const val MAX_DATA_BYTES = 2 * 1024
     private const val MAX_DATA_TEXT = 512
@@ -88,7 +89,7 @@ internal object IamMessageParser {
         if (html.isBlank()) return fail("$id: html empty")
         if (html.toByteArray(Charsets.UTF_8).size > MAX_HTML_BYTES) return fail("$id: html over $MAX_HTML_BYTES bytes")
         val minBridge = (json.opt("min_bridge_version") as? Int) ?: 1
-        if (minBridge > BridgeProtocol.VERSION) return fail("$id: needs bridge $minBridge, this SDK speaks ${BridgeProtocol.VERSION}")
+        if (minBridge > BridgeProtocol.VERSION) return fail("$id: $NEEDS_NEWER_BRIDGE $minBridge, this SDK speaks ${BridgeProtocol.VERSION}")
 
         val style = parseStyle(json.optJSONObject("style"), layout)
         val pages = json.optJSONArray("pages")?.let { arr ->

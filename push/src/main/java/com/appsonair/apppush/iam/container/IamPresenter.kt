@@ -22,6 +22,8 @@ import com.appsonair.apppush.iam.render.RenderFailure
 
 /** What one display reports. The display queue and events (A5, A8) implement it. Main thread. */
 internal interface IamPresenterListener {
+    /** `rendered` arrived; the message is about to appear. */
+    fun onWillDisplay(message: IamMessage) {}
     /** `rendered` arrived and the message is on screen: count the impression. */
     fun onDisplayed(message: IamMessage, timeToVisibleMs: Long?) {}
     fun onClickRecorded(message: IamMessage, result: IamClickResult) {}
@@ -112,6 +114,7 @@ internal class IamPresenter(
         override fun onRendered(message: BridgeMessage.Rendered) {
             if (state != State.RENDERING) return
             state = State.SHOWN
+            listener.onWillDisplay(this@IamPresenter.message)
             container?.reveal(message.height)
             container?.setForeground(foreground)
             listener.onDisplayed(this@IamPresenter.message, renderer.timeToVisibleMs)

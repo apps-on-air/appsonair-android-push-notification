@@ -308,6 +308,7 @@ internal class IamDisplayEngine(
             pump()
         }
 
+        override fun onWillDisplay(message: IamMessage) { events?.onWillDisplay(message) }
         override fun onClickRecorded(message: IamMessage, result: IamClickResult) { events?.onClickRecorded(message, result) }
         override fun onClick(message: IamMessage, result: IamClickResult) { events?.onClick(message, result) }
         override fun onPageView(message: IamMessage, pageId: String) { events?.onPageView(message, pageId) }

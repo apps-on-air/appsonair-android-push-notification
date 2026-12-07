@@ -63,6 +63,16 @@ data class PushError(
         FIREBASE_NOT_CONFIGURED,
         TOKEN_FETCH_FAILED,
         INSTALLATION_ID_FETCH_FAILED,
+        /** In-app messages: no CDN gave a valid file and none is saved. */
+        IAM_FETCH_FAILED,
+        /** In-app message page did not report `rendered` within 5 s. */
+        IAM_RENDER_TIMEOUT,
+        /** In-app message failed to load, the page reported a fatal error, or the WebView died. */
+        IAM_RENDER_FAILED,
+        /** An in-app message action was not in the message, or its URL or permission was refused. */
+        IAM_ACTION_REJECTED,
+        /** An in-app message needs a newer SDK. */
+        IAM_UNSUPPORTED_MESSAGE,
         UNKNOWN
     }
 }

@@ -6,9 +6,20 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.appsonair.apppush.AppPushService
+import com.appsonair.apppush.IInAppMessageClickListener
+import com.appsonair.apppush.IInAppMessageLifecycleListener
+import com.appsonair.apppush.IInAppMessageUrlHandler
+import com.appsonair.apppush.LogLevel
+import com.appsonair.apppush.PushError
 import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushInternalListener
+import com.appsonair.apppush.iam.action.AndroidActionEffects
+import com.appsonair.apppush.iam.action.IamDismissReason
 import com.appsonair.apppush.iam.container.IamPresenter
+import com.appsonair.apppush.iam.container.IamPresenterListener
+import com.appsonair.apppush.iam.events.IamEventQueue
+import com.appsonair.apppush.iam.events.IamPublicEvents
+import com.appsonair.apppush.iam.events.toPublic
 import com.appsonair.apppush.iam.model.IamMessage
 import com.appsonair.apppush.iam.model.IamMessageParser
 import com.appsonair.apppush.iam.queue.BasicEligibility
@@ -21,27 +32,51 @@ import com.appsonair.apppush.iam.render.IamWebViewPool
 import com.appsonair.apppush.iam.trigger.IamTriggerStore
 import com.appsonair.apppush.services.PushApiService
 import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Connects the display side of IAM to the push core and the controller: hooks and controller
- * events, from whatever thread they come, are handed to [IamDisplayEngine] on the main thread.
- * Messages are parsed on the `aoa-iam` executor when the files change, never on main.
+ * Connects the display side of IAM to the push core, the controller and the public API
+ * (`PushInAppMessages`): hooks and controller events, from whatever thread they come, reach
+ * [IamDisplayEngine] on the main thread. Messages are parsed on the `aoa-iam` executor when the
+ * file changes, never on main.
  */
 internal object IamRuntime : PushInternalListener {
 
+    // Public API state: usable before initialize(), applied once the engine exists.
     val triggers = IamTriggerStore()
+    val lifecycleListeners = CopyOnWriteArrayList<IInAppMessageLifecycleListener>()
+    val clickListeners = CopyOnWriteArrayList<IInAppMessageClickListener>()
+    @Volatile var urlHandler: IInAppMessageUrlHandler? = null
+
+    @Volatile private var pausedValue = false
+    var paused: Boolean
+        get() = pausedValue
+        set(value) {
+            pausedValue = value
+            onMain { engine?.paused = value }
+        }
 
     @Volatile var engine: IamDisplayEngine? = null
         private set
+    private var events: IamEventQueue? = null
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var parsed: List<IamMessage> = emptyList()
     @Volatile private var parsedFrom: CachedCdnFile? = null
+    private lateinit var appContext: Context
 
     fun start(context: Context, appId: String) {
         if (engine != null) return
-        val app = context.applicationContext
-        val state = IamDisplayState(IamConfigStore.dir(app))
+        appContext = context.applicationContext
+        val dir = IamConfigStore.dir(appContext)
+        val state = IamDisplayState(dir)
+        val eventQueue = IamEventQueue(
+            dir = dir,
+            executor = IamController.executor,
+            subscriptionId = { AppPushService.subscriptionId },
+            schedule = { delay, task -> main.postDelayed(task, delay) }
+        )
+        events = eventQueue
         val startCheck = appId.takeIf { it.isNotBlank() }?.let {
             IamStartCheck(IamController.transport ?: OkHttpCdnTransport(PushApiService.client), it, IamController.ioExecutor)
         }
@@ -49,21 +84,31 @@ internal object IamRuntime : PushInternalListener {
             triggers = triggers,
             state = state,
             eligibility = BasicEligibility(state) { AppPushService.hasConsent },
-            displayFactory = { message, listener, moreQueued -> presenter(message, listener, moreQueued) },
+            displayFactory = ::presenter,
             resumedActivity = { AppPushService.resumedActivity },
             schedule = ::postDelayed,
             uptime = { SystemClock.uptimeMillis() },
             wallClock = { System.currentTimeMillis() },
             startCheck = startCheck?.let { check -> { snapshot, done -> check.run(snapshot, done) } },
             requestMessagesRefresh = { IamController.refreshMessages("newer file at start_at") },
-            warmUp = { IamWebViewPool.warmUp() }
+            warmUp = { IamWebViewPool.warmUp() },
+            events = IamPublicEvents(
+                lifecycle = { lifecycleListeners },
+                clicks = { clickListeners },
+                state = state,
+                queue = eventQueue,
+                language = { IamController.snapshot.messagesLanguage },
+                consent = { AppPushService.hasConsent }
+            )
         )
+        e.paused = pausedValue
         engine = e
         PushInternalHooks.add(this)
         triggers.addListener { keys -> onMain { e.onTriggersChanged(keys) } }
         IamController.addSnapshotListener { _, current -> publish(current) }
         IamController.addConfigListener { _, _ -> publish(IamController.snapshot) }
         IamController.executor.execute { publish(IamController.snapshot) }
+        eventQueue.flush()
         // The process may already be in the foreground (late initialize()).
         if (AppPushService.resumedActivity != null) onMain { e.onSessionStarted() }
     }
@@ -89,30 +134,37 @@ internal object IamRuntime : PushInternalListener {
             problems += result.problems
             result.message?.let { out += it }
         }
-        if (problems.isNotEmpty()) {
-            AppPushService.log("IAM: messages file — ${problems.joinToString("; ")}", com.appsonair.apppush.LogLevel.WARN)
+        if (problems.isNotEmpty()) AppPushService.log("IAM: messages file — ${problems.joinToString("; ")}", LogLevel.WARN)
+        problems.filter { IamMessageParser.NEEDS_NEWER_BRIDGE in it }.forEach {
+            AppPushService.emitError(PushError(PushError.Code.IAM_UNSUPPORTED_MESSAGE, "In-app message $it"))
         }
         return out
     }
 
-    private fun presenter(message: IamMessage, listener: com.appsonair.apppush.iam.container.IamPresenterListener, moreQueued: () -> Boolean): IamDisplay {
-        val language = parsedLanguage()
-        val p = IamPresenter(message, listener, language, moreQueued)
+    private fun presenter(message: IamMessage, listener: IamPresenterListener, moreQueued: () -> Boolean): IamDisplay {
+        val language = IamController.snapshot.messagesLanguage ?: AppPushService.language
+        val effects = AndroidActionEffects(appContext, urlHandler = { result ->
+            urlHandler?.handleUrl(result.toPublic()) ?: false
+        })
+        val p = IamPresenter(message, listener, language, moreQueued, effects)
         return object : IamDisplay {
             override fun show(activity: Activity) = p.show(activity)
-            override fun dismiss(reason: com.appsonair.apppush.iam.action.IamDismissReason) = p.startDismiss(reason)
+            override fun dismiss(reason: IamDismissReason) = p.startDismiss(reason)
         }
     }
-
-    private fun parsedLanguage(): String =
-        IamController.snapshot.messagesLanguage ?: AppPushService.language
 
     // MARK: - Hooks (any thread)
 
     override fun onSessionStarted(startedAtMs: Long) = onMain { engine?.onSessionStarted() }
-    override fun onForeground() = onMain { engine?.onForeground() }
+    override fun onForeground() {
+        events?.flush()
+        onMain { engine?.onForeground() }
+    }
     override fun onBackground() = onMain { engine?.onBackground() }
     override fun onActivityResumed(activity: Activity) = onMain { engine?.onActivityResumed() }
+    override fun onSubscriptionIdChanged(previous: String?, current: String?) {
+        if (current != null) events?.flush()
+    }
     override fun onConsentChanged(granted: Boolean) {
         if (!granted) onMain { engine?.onConsentWithdrawn() }
     }
@@ -130,8 +182,13 @@ internal object IamRuntime : PushInternalListener {
     internal fun resetForTests() {
         PushInternalHooks.remove(this)
         engine = null
+        events = null
         parsed = emptyList()
         parsedFrom = null
+        pausedValue = false
+        urlHandler = null
+        lifecycleListeners.clear()
+        clickListeners.clear()
         triggers.clear()
     }
 }

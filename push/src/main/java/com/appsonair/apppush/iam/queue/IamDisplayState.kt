@@ -16,7 +16,7 @@ import java.io.File
  */
 internal class IamDisplayState(dir: File?) {
 
-    data class Entry(val count: Int, val lastShownMs: Long)
+    data class Entry(val count: Int, val lastShownMs: Long, val clicked: Boolean = false)
 
     private val file: AtomicFile? = dir?.let { AtomicFile(File(it, "state.json")) }
     private val entries = HashMap<String, Entry>()
@@ -31,9 +31,18 @@ internal class IamDisplayState(dir: File?) {
 
     fun recordShown(messageId: String, nowMs: Long) {
         val previous = entries[messageId]
-        entries[messageId] = Entry((previous?.count ?: 0) + 1, nowMs)
+        entries[messageId] = Entry((previous?.count ?: 0) + 1, nowMs, previous?.clicked ?: false)
         lastShownAnyMs = nowMs
         save()
+    }
+
+    /** Records a click; true when it is the first one on this install (`is_first`). */
+    fun markClicked(messageId: String): Boolean {
+        val entry = entries[messageId] ?: return false
+        if (entry.clicked) return false
+        entries[messageId] = entry.copy(clicked = true)
+        save()
+        return true
     }
 
     /** Whether redisplay allows another display now (§4.4). */
@@ -61,7 +70,7 @@ internal class IamDisplayState(dir: File?) {
             val messages = json.optJSONObject("messages") ?: JSONObject()
             for (id in messages.keys()) {
                 val e = messages.optJSONObject(id) ?: continue
-                entries[id] = Entry(e.optInt("count"), e.optLong("last_shown_ms"))
+                entries[id] = Entry(e.optInt("count"), e.optLong("last_shown_ms"), e.optBoolean("clicked"))
             }
         }.onFailure { AppPushService.log("IAM: display counters unreadable — starting fresh.", LogLevel.WARN, it) }
     }
@@ -69,7 +78,7 @@ internal class IamDisplayState(dir: File?) {
     private fun save() {
         val f = file ?: return
         val messages = JSONObject()
-        entries.forEach { (id, e) -> messages.put(id, JSONObject().put("count", e.count).put("last_shown_ms", e.lastShownMs)) }
+        entries.forEach { (id, e) -> messages.put(id, JSONObject().put("count", e.count).put("last_shown_ms", e.lastShownMs).put("clicked", e.clicked)) }
         val json = JSONObject().put("v", 1).put("messages", messages)
         lastShownAnyMs?.let { json.put("last_shown_any_ms", it) }
         var out: java.io.FileOutputStream? = null

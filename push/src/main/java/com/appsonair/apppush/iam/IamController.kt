@@ -7,6 +7,7 @@ import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushInternalListener
+import com.appsonair.apppush.PushError
 import com.appsonair.apppush.iam.render.IamWebViewPool
 import com.appsonair.apppush.services.PushApiService
 import org.json.JSONObject
@@ -344,7 +345,14 @@ internal object IamController : PushInternalListener {
                     next = next.with(kind, file, language)
                 }
             }
-            is FetchOutcome.Failed -> scheduleRetry(kind)
+            is FetchOutcome.Failed -> {
+                val held = if (kind == Kind.SEGMENTS) current.segments else current.messages
+                // Nothing saved to fall back on: the app can't show messages until a check succeeds.
+                if (held == null && mayFetch()) {
+                    AppPushService.emitError(PushError(PushError.Code.IAM_FETCH_FAILED, "In-app $kind file: ${outcome.reason}"))
+                }
+                scheduleRetry(kind)
+            }
         }
         swap(next, contentChanged)
 
