@@ -110,6 +110,10 @@ dependencies {
     // off algorithmic darkening so the message's own light/dark theme is what shows.
     implementation("androidx.webkit:webkit:1.12.1")
 
+    // OPEN_URL with target IN_APP opens a Custom Tab, but only when the host app ships
+    // androidx.browser itself (checked at runtime): compileOnly adds nothing to host apps (M38).
+    compileOnly("androidx.browser:browser:1.8.0")
+
     // ProcessLifecycleOwner — used by AppsOnAirSessionManager to detect app foreground/background.
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
 

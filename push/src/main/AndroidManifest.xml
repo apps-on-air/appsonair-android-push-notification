@@ -14,6 +14,16 @@
             </intent-filter>
         </service>
 
+        <!-- In-app messages: requests the location permission for LOCATION_PROMPT. The SDK
+             declares no location permission itself; the host app must. -->
+        <activity
+            android:name=".iam.action.IamPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+            android:theme="@style/AppsOnAirIam.PermissionRequest" />
+
     </application>
 
 </manifest>
