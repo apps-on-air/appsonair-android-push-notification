@@ -185,6 +185,7 @@ object AppPushService {
         // Before registration, so the saved in-app config is in force on a cold start and the
         // controller is listening when the Subscription response arrives.
         IamController.start(appContext, appId)
+        com.appsonair.apppush.iam.IamRuntime.start(appContext, appId)
 
         (appContext as? Application)?.registerActivityLifecycleCallbacks(activityCallbacks)
             ?: log("Application context unavailable — call handleNotificationTapIntent() manually.", LogLevel.WARN)

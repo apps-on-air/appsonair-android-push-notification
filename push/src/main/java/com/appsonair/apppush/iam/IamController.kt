@@ -219,6 +219,12 @@ internal object IamController : PushInternalListener {
         }
     }
 
+    /** A scheduled message's start check saw a newer messages file (M20): fetch it now. */
+    fun refreshMessages(reason: String) {
+        if (!started) return
+        executor.execute { refresh(listOf(Kind.MESSAGES), reason) }
+    }
+
     // MARK: - Config (A2)
 
     private fun applyConfig(body: JSONObject) {
