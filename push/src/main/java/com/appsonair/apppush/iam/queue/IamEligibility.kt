@@ -113,7 +113,8 @@ internal class IamDeviceEligibility(
         val f = facts()
         return IamUserContext(
             tags = f.tags,
-            sessionCount = snapshot.config.sessionCount,
+            // The backend counts exclude the current Session; the device adds it (D9).
+            sessionCount = snapshot.config.sessionCount + 1,
             sessionTotalTimeSec = snapshot.config.sessionTotalTimeSec + clock.sessionElapsedMs / 1000,
             language = f.language,
             appVersion = f.appVersion
