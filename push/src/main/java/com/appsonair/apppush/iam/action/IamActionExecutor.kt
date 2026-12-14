@@ -135,9 +135,8 @@ internal class IamActionExecutor(
     private fun openDeepLink(action: IamAction, result: IamClickResult) {
         val uri = allowedUri(action) ?: return
         if (effects.handleUrl(result)) return
+        // Deep links stay inside the host app (§4.3, §8.12): no browser fallback.
         if (effects.openInHostApp(uri)) return
-        // An https link the app doesn't claim still makes sense in the browser; a custom scheme doesn't.
-        if (uri.scheme.equals("https", ignoreCase = true) && effects.openInBrowser(uri)) return
         reject("the app has no screen for this deep link")
     }
 

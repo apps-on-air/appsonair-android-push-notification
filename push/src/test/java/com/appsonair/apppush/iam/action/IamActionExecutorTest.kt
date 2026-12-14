@@ -9,6 +9,7 @@ import com.appsonair.apppush.iam.model.IamMessage
 import com.appsonair.apppush.iam.model.IamStyle
 import com.appsonair.apppush.iam.model.IamUrlTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -105,10 +106,11 @@ class IamActionExecutorTest {
     }
 
     @Test
-    fun deepLink_staysInTheHostApp_httpsFallsBackToTheBrowser_customSchemeDoesNot() {
+    fun deepLink_staysInTheHostApp_neverFallsBackToTheBrowser() {
         hostAppOpens = false
         executor(IamAction("d", IamActionType.DEEP_LINK, url = "https://e.com/p")).onAction("d", null)
-        assertEquals("browser:https://e.com/p", log.last())
+        assertEquals(listOf("app:https://e.com/p", "error:IAM_ACTION_REJECTED"), log.takeLast(2))
+        assertTrue(log.none { it.startsWith("browser:") })
 
         log.clear(); now += 1000
         executor(IamAction("d", IamActionType.DEEP_LINK, url = "myapp://p")).onAction("d", null)
