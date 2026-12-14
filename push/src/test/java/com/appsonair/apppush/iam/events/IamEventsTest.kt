@@ -45,6 +45,7 @@ class IamEventsTest {
     private val pendingAnswers = ArrayDeque<(PushApiService.Result) -> Unit>()
     private val scheduled = mutableListOf<Pair<Long, Runnable>>()
     private var subscriptionId: String? = "sub-1"
+    private var currentSessionId: String? = "sess-now"
     private lateinit var dir: File
 
     @Before
@@ -54,6 +55,7 @@ class IamEventsTest {
         dir = dir,
         executor = { it.run() },
         subscriptionId = { subscriptionId },
+        sessionId = { currentSessionId },
         schedule = { delay, task -> scheduled += delay to task },
         clock = { now },
         send = { path, body, done -> sent += path to body; pendingAnswers += done }
@@ -77,15 +79,40 @@ class IamEventsTest {
         assertEquals("in-app-messages/m1/impression", path)
         assertEquals("sub-1", body.getString("subscription_id"))
         assertEquals(2, body.getInt("display_id"))
-        assertFalse(body.getBoolean("is_first"))
         assertEquals("en", body.getString("language"))
-        assertEquals(now, body.getLong("timestamp"))
+        assertEquals("ANDROID", body.getString("platform"))
+        assertEquals(now, body.getLong("occurred_at"))
+        assertEquals("sess-now", body.getString("session_id"))
+        // Not in the backend's body (§8.3).
+        assertFalse(body.has("is_first"))
+        assertFalse(body.has("timestamp"))
         assertEquals("html", body.getString("renderer"))
         answer(ok)
         assertEquals("in-app-messages/m1/click", sent[1].first)
         assertEquals("buy", sent[1].second.getString("action_id"))
         answer(ok)
         assertTrue(q.pending().isEmpty())
+    }
+
+    @Test
+    fun sessionId_isTheOneTheEventHappenedIn_elseTheCurrentOne() {
+        val q = queue()
+        q.enqueue(event().copy(sessionId = "sess-then"))
+        assertEquals("sess-then", sent[0].second.getString("session_id"))
+        answer(ok)
+        currentSessionId = null
+        q.enqueue(event())
+        assertFalse(sent[1].second.has("session_id"))
+        answer(ok)
+    }
+
+    @Test
+    fun sessionId_survivesARestart() {
+        subscriptionId = null
+        queue().enqueue(event().copy(sessionId = "sess-then"))
+        subscriptionId = "sub-1"
+        queue().flush()
+        assertEquals("sess-then", sent.single().second.getString("session_id"))
     }
 
     @Test

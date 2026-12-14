@@ -4,6 +4,7 @@ import android.util.AtomicFile
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.services.PushApiService
+import com.appsonair.apppush.services.PushSessionService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -13,7 +14,11 @@ internal enum class IamEventType(val route: String) {
     IMPRESSION("impression"), CLICK("click"), PAGE_VIEW("page-view"), DISMISS("dismiss")
 }
 
-/** One report for S2–S5 (§8.10). [extras] holds the route's own fields. */
+/**
+ * One report for S2–S5 (§8.3). [extras] holds the route's own fields. [isFirst] stays on the
+ * device (it is not in the backend's body). [sessionId] is the backend session the event happened
+ * in; when none was known yet, the one current at send time is used.
+ */
 internal data class IamEvent(
     val type: IamEventType,
     val messageId: String,
@@ -21,28 +26,36 @@ internal data class IamEvent(
     val isFirst: Boolean,
     val language: String?,
     val timestampMs: Long,
-    val extras: Map<String, Any> = emptyMap()
+    val extras: Map<String, Any> = emptyMap(),
+    val sessionId: String? = null
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("type", type.name).put("message_id", messageId).put("display_id", displayId)
         .put("is_first", isFirst).put("language", language ?: JSONObject.NULL).put("timestamp", timestampMs)
+        .put("session_id", sessionId ?: JSONObject.NULL)
         .put("extras", JSONObject(extras))
 
-    fun body(subscriptionId: String): JSONObject = JSONObject()
+    /** The request body: `subscription_id, session_id, display_id, language, platform, occurred_at` plus [extras]. */
+    fun body(subscriptionId: String, currentSessionId: String?): JSONObject = JSONObject()
         .put("subscription_id", subscriptionId)
+        .apply { (sessionId ?: currentSessionId)?.let { put("session_id", it) } }
         .put("display_id", displayId)
-        .put("is_first", isFirst)
         .apply { language?.let { put("language", it) } }
-        .put("timestamp", timestampMs)
+        .put("platform", PLATFORM)
+        // Epoch ms, like the other SDK time fields (§8.1).
+        .put("occurred_at", timestampMs)
         .apply { extras.forEach { (k, v) -> put(k, v) } }
 
     companion object {
+        const val PLATFORM = "ANDROID"
+
         fun fromJson(json: JSONObject): IamEvent? = runCatching {
             val extras = json.optJSONObject("extras")?.let { e -> e.keys().asSequence().associateWith { e.get(it) } }.orEmpty()
             IamEvent(
                 IamEventType.valueOf(json.getString("type")), json.getString("message_id"), json.getInt("display_id"),
                 json.getBoolean("is_first"), json.optString("language").takeIf { it.isNotEmpty() && it != "null" },
-                json.getLong("timestamp"), extras
+                json.getLong("timestamp"), extras,
+                json.optString("session_id").takeIf { it.isNotEmpty() && it != "null" }
             )
         }.getOrNull()
     }
@@ -63,6 +76,7 @@ internal class IamEventQueue(
     dir: File?,
     private val executor: Executor,
     private val subscriptionId: () -> String?,
+    private val sessionId: () -> String? = { PushSessionService.backendSessionId },
     private val schedule: (delayMs: Long, task: Runnable) -> Unit,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val send: (path: String, body: JSONObject, (PushApiService.Result) -> Unit) -> Unit =
@@ -106,7 +120,7 @@ internal class IamEventQueue(
         val path = "in-app-messages/${event.messageId}/${event.type.route}"
         inFlight = true
         AppPushService.log("IAM: POST /$path", LogLevel.DEBUG)
-        send(path, event.body(subscription)) { result -> executor.execute { onResult(event, result) } }
+        send(path, event.body(subscription, sessionId())) { result -> executor.execute { onResult(event, result) } }
     }
 
     private fun onResult(event: IamEvent, result: PushApiService.Result) {

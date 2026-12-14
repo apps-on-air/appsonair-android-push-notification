@@ -1,5 +1,6 @@
 package com.appsonair.apppush.iam.events
 
+import com.appsonair.apppush.services.PushSessionService
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.IInAppMessageClickListener
 import com.appsonair.apppush.IInAppMessageLifecycleListener
@@ -35,6 +36,7 @@ internal class IamPublicEvents(
     private val language: () -> String?,
     private val consent: () -> Boolean,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val sessionId: () -> String? = { PushSessionService.backendSessionId },
     private val emitError: (PushError) -> Unit = { AppPushService.emitError(it) }
 ) : IamPresenterListener {
 
@@ -105,7 +107,7 @@ internal class IamPublicEvents(
         if (message.isPreview || !consent()) return
         val q = queue ?: return
         val displayId = state[message.id]?.count ?: return // never counted: never visible
-        q.enqueue(IamEvent(type, message.id, displayId, isFirst, language(), clock(), extras))
+        q.enqueue(IamEvent(type, message.id, displayId, isFirst, language(), clock(), extras, sessionId()))
     }
 
     private inline fun <T> each(listeners: List<T>, call: (T) -> Unit) {
