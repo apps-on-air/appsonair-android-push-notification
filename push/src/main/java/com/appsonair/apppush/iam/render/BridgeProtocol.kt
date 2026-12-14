@@ -124,7 +124,7 @@ internal object BridgeProtocol {
             .put("position", position)
             .put("viewport", env.viewportJson())
             .put("safe_area", env.safeAreaJson())
-            .put("font_scale", env.fontScale.toDouble())
+            .put("font_scale", Math.round(env.fontScale * 100) / 100.0) // 1.3, not 1.2999999523
             .put("reduce_motion", env.reduceMotion)
             .put("theme", env.theme)
             .put("dir", env.dir)

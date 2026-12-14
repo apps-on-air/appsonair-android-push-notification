@@ -168,4 +168,15 @@ class BridgeAndDocumentTest {
         assertTrue(script.contains("OneSignalIamApi"))
         assertFalse(script.contains("__AOA_INIT__"))
     }
+
+    @Test
+    fun pageScalesText_onlyForTheOptOutMetaTag() {
+        assertTrue(IamHtmlDocument.pageScalesText(IamHtmlDocument.PAGE_FONT_SCALE_META))
+        assertTrue(IamHtmlDocument.pageScalesText("<META content='page' NAME='aoa-font-scale' />"))
+        assertTrue(IamHtmlDocument.pageScalesText("<meta name=aoa-font-scale content=page>"))
+        assertFalse(IamHtmlDocument.pageScalesText("<p>x</p>"))
+        assertFalse(IamHtmlDocument.pageScalesText("<meta name=\"aoa-font-scale\" content=\"system\">"))
+        assertFalse(IamHtmlDocument.pageScalesText("<meta name=\"aoa-font-scale-x\" content=\"page\">"))
+        assertFalse(IamHtmlDocument.pageScalesText("<p>aoa-font-scale page</p>"))
+    }
 }

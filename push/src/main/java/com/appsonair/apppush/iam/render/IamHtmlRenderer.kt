@@ -59,7 +59,9 @@ internal class IamHtmlRenderer(
         AppPushService.log("IAM: rendering message HTML (${html.length} chars).", LogLevel.DEBUG)
         AppPushService.log("IAM: message HTML:\n$html", LogLevel.VERBOSE)
         loadStartedAt = clock()
-        view.load(document, session, env.fontScale)
+        // The system font scale, unless the page scales its own text by init.font_scale (decision 5).
+        val textScale = if (IamHtmlDocument.pageScalesText(html)) 1f else env.fontScale
+        view.load(document, session, textScale)
         return view
     }
 

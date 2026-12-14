@@ -21,6 +21,21 @@ internal object IamHtmlDocument {
     private val DOCTYPE = Regex("^\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE)
     private val THEME_ATTR = Regex("\\sdata-aoa-theme\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", RegexOption.IGNORE_CASE)
 
+    /** The opt-out tag a page uses when it scales its own text by `init.font_scale`. */
+    const val PAGE_FONT_SCALE_META = "<meta name=\"aoa-font-scale\" content=\"page\">"
+
+    private val META_TAG = Regex("<meta\\s[^>]*>", RegexOption.IGNORE_CASE)
+    private val NAME_FONT_SCALE = Regex("\\sname\\s*=\\s*([\"']?)aoa-font-scale\\1(?=[\\s/>])", RegexOption.IGNORE_CASE)
+    private val CONTENT_PAGE = Regex("\\scontent\\s*=\\s*([\"']?)page\\1(?=[\\s/>])", RegexOption.IGNORE_CASE)
+
+    /**
+     * True when the page declares [PAGE_FONT_SCALE_META] (open decision 5): it applies the font
+     * scale itself, so the WebView must not scale text as well (`textZoom` 100). Without the tag
+     * the system font scale is applied through `textZoom`.
+     */
+    fun pageScalesText(html: String): Boolean =
+        META_TAG.findAll(html).any { NAME_FONT_SCALE.containsMatchIn(it.value) && CONTENT_PAGE.containsMatchIn(it.value) }
+
     fun prepare(html: String, bootstrapScript: String, theme: String): String {
         val safeTheme = if (theme == IamRenderEnvironment.THEME_DARK) theme else IamRenderEnvironment.THEME_LIGHT
         val injected = "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">" +

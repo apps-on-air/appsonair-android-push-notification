@@ -42,7 +42,8 @@ import kotlin.math.roundToInt
  * - Every navigation after the first document is blocked; no windows, dialogs, file or content
  *   access, DOM storage, geolocation, mixed content or third-party cookies.
  * - Algorithmic darkening off: the message's own theme decides (M16).
- * - `textZoom` follows the system font scale.
+ * - `textZoom` follows the system font scale, or stays 100 when the page scales its own text
+ *   (`<meta name="aoa-font-scale" content="page">`, see [IamHtmlDocument.pageScalesText]).
  * - A dead renderer process is reported and never crashes the app.
  *
  * Built inside a [MutableContextWrapper] on the application context, so it can be moved between
@@ -84,12 +85,13 @@ internal class IamWebView private constructor(
     }
 
     /** Loads [preparedHtml] (from [IamHtmlDocument.prepare]) for [session]. Main thread. */
-    fun load(preparedHtml: String, session: IamRenderSession, fontScale: Float) {
+    /** [textScale]: what `textZoom` applies; 1 when the page scales its own text. */
+    fun load(preparedHtml: String, session: IamRenderSession, textScale: Float) {
         check(!isDestroyed) { "load() after destroy()" }
         this.session = session
         document = preparedHtml
         loadSeq++
-        view.settings.textZoom = (fontScale * 100).roundToInt().coerceIn(50, 300)
+        view.settings.textZoom = (textScale * 100).roundToInt().coerceIn(50, 300)
         session.start()
         view.loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}$PATH_PREFIX$loadSeq/index.html")
     }

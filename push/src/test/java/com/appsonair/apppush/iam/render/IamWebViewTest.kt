@@ -94,7 +94,7 @@ class IamWebViewTest {
     @Test
     fun load_servesOnlyTheCurrentDocument_onAnHttpsOrigin() {
         val web = IamWebView.create(context)!!
-        web.load("<html>doc</html>", session(), fontScale = 1.3f)
+        web.load("<html>doc</html>", session(), textScale = 1.3f)
 
         val url = shadowOf(web.view).lastLoadedUrl
         assertEquals("https://appassets.androidplatform.net/iam/1/index.html", url)
@@ -251,6 +251,21 @@ class IamWebViewTest {
 
         renderer.dismiss(moreQueued = false)
         assertTrue(web.isDestroyed)
+    }
+
+    @Test
+    fun renderer_textZoom_followsSystem_unlessThePageScalesItsOwnText() {
+        // Open decision 5: font_scale is always sent; textZoom applies it only without the opt-out.
+        val env = IamRenderEnvironment(400, 800, fontScale = 1.3f)
+        val plain = IamHtmlRenderer(listener).render("<p>x</p>", env, "en", "MODAL")!!
+        assertEquals(130, plain.view.settings.textZoom)
+
+        val html = "<html><head>${IamHtmlDocument.PAGE_FONT_SCALE_META}</head><body>x</body></html>"
+        val own = IamHtmlRenderer(listener).render(html, env, "en", "MODAL")!!
+        assertEquals(100, own.view.settings.textZoom)
+        val url = shadowOf(own.view).lastLoadedUrl
+        val doc = shadowOf(own.view).webViewClient.shouldInterceptRequest(own.view, request(url))!!.data.readBytes().decodeToString()
+        assertTrue("the page still gets the scale", doc.contains("\"font_scale\":1.3"))
     }
 
     @Test

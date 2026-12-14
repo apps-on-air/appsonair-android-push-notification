@@ -18,7 +18,10 @@ internal data class IamRenderEnvironment(
     val safeRightDp: Int = 0,
     val safeBottomDp: Int = 0,
     val safeLeftDp: Int = 0,
-    /** System font scale. Applied through `textZoom` on Android (§8.7); sent for information. */
+    /**
+     * System font scale, always sent in `init`. Applied through `textZoom` unless the page opts
+     * out with `<meta name="aoa-font-scale" content="page">` and scales by it itself (decision 5).
+     */
     val fontScale: Float = 1f,
     /** The OS asks for reduced motion (animator duration scale 0). */
     val reduceMotion: Boolean = false,
