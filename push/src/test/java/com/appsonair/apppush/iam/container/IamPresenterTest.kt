@@ -146,4 +146,15 @@ class IamPresenterTest {
         assertEquals(IamPresenter.State.ENDED, p.state)
         assertEquals(null, findWebView(activity.window.decorView))
     }
+
+    @Test
+    fun rendered_countsTheFirstPageView_andEachPageOnce() {
+        val p = IamPresenter(message(), listener, "en", effects = effects)
+        p.show(activity)
+        pageSends("rendered", JSONObject().put("height", 200).put("page_id", "p1"))
+        pageSends("page_view", JSONObject().put("page_id", "p1"))
+        pageSends("page_view", JSONObject().put("page_id", "p2"))
+        pageSends("page_view", JSONObject().put("page_id", "p2"))
+        assertEquals(listOf("displayed", "page:p1", "page:p2"), events)
+    }
 }

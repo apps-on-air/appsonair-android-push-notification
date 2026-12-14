@@ -118,6 +118,8 @@ internal class IamPresenter(
             container?.reveal(message.height)
             container?.setForeground(foreground)
             listener.onDisplayed(this@IamPresenter.message, renderer.timeToVisibleMs)
+            // `rendered` counts the first page view too (§5.3); later page_views are deduped per page.
+            message.pageId?.let { listener.onPageView(this@IamPresenter.message, it) }
         }
 
         override fun onResize(height: Int) { container?.resize(height) }
