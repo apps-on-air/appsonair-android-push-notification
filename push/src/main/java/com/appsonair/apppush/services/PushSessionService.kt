@@ -3,6 +3,7 @@ package com.appsonair.apppush.services
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.PushInternalHooks
+import com.appsonair.apppush.PushUser
 import com.appsonair.apppush.utils.StringConst
 import org.json.JSONObject
 
@@ -162,6 +163,7 @@ internal object PushSessionService {
         }
 
         val body = JSONObject().put(StringConst.SubscriptionIdBodyKey, subscriptionId)
+        val tagEditsAtSend = PushUser.tagEditCount
         AppPushService.log("Session: starting. POST ${StringConst.Sessions} request body=$body", LogLevel.INFO)
         PushApiService.post(StringConst.Sessions, body) { result ->
             when (result) {
@@ -177,6 +179,9 @@ internal object PushSessionService {
                     } else {
                         AppPushService.log("Session: start response missing sessionId.", LogLevel.WARN)
                     }
+                    // Session start carries the same config as registration (D2): tags and IAM fields.
+                    PushSubscriptionService.replaceTagsFromResponse(result.body, tagEditsAtSend, "Session start")
+                    PushInternalHooks.sessionResponse(result.body)
                 }
 
                 is PushApiService.Result.Failure ->

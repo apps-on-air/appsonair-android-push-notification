@@ -152,6 +152,35 @@ class IamCdnRefreshTest {
     }
 
     @Test
+    fun sessionStartResponse_appliesTheSameConfig() {
+        serve(CDN1, "en")
+        start()
+        IamController.onSessionResponse(response(true).put("sessionId", "s2"))
+
+        assertTrue(IamController.config.isIAMEnabled)
+        assertEquals(listOf(CDN1, CDN2), IamController.config.cdnDomains)
+        assertNotNull(snapshot.messages)
+
+        IamController.onSessionResponse(response(false).put("sessionId", "s3"))
+        assertFalse(IamController.config.isIAMEnabled)
+    }
+
+    @Test
+    fun responseWithoutConfig_keepsTheSavedConfig() {
+        serve(CDN1, "en")
+        start()
+        IamController.onSubscriptionResponse(response(true))
+        val saved = IamController.config
+        cdn.requests.clear()
+
+        // The backend could not build the config: only the session id comes back (§8.3).
+        IamController.onSessionResponse(JSONObject().put("sessionId", "s2"))
+
+        assertEquals(saved, IamController.config)
+        assertTrue(cdn.requests.isEmpty())
+    }
+
+    @Test
     fun noConsent_fetchesNothing() {
         consent = false
         serve(DEFAULT, "en")

@@ -172,7 +172,12 @@ internal object IamController : PushInternalListener {
 
     override fun onSubscriptionResponse(body: JSONObject) {
         if (!started) return
-        executor.execute { applyConfig(body) }
+        executor.execute { applyConfig(body, "subscription response") }
+    }
+
+    override fun onSessionResponse(body: JSONObject) {
+        if (!started) return
+        executor.execute { applyConfig(body, "session start response") }
     }
 
     override fun onSessionStarted(startedAtMs: Long) {
@@ -228,12 +233,17 @@ internal object IamController : PushInternalListener {
 
     // MARK: - Config (A2)
 
-    private fun applyConfig(body: JSONObject) {
+    private fun applyConfig(body: JSONObject, source: String) {
+        if (!SubscriptionConfigParser.hasConfig(body)) {
+            // The backend could not build the config: the saved one stays (§8.3).
+            AppPushService.log("IAM: $source has no in-app messaging config — saved config kept.", LogLevel.DEBUG)
+            return
+        }
         val previous = snapshot.config
         val result = SubscriptionConfigParser.parse(body, previous, clock())
         if (result.warnings.isNotEmpty()) {
             AppPushService.log(
-                "IAM: Subscription response fields kept at their last value — ${result.warnings.joinToString("; ")}",
+                "IAM: $source fields kept at their last value — ${result.warnings.joinToString("; ")}",
                 LogLevel.WARN
             )
         }
@@ -253,8 +263,8 @@ internal object IamController : PushInternalListener {
         notifyConfig(previous, next)
 
         if (next.isIAMEnabled) {
-            // Every Subscription response re-checks both files (M3).
-            refresh(Kind.entries, "subscription response")
+            // Every registration and session start response re-checks both files (M3, D2).
+            refresh(Kind.entries, source)
         } else {
             retryGeneration++
         }

@@ -77,6 +77,9 @@ internal object SubscriptionConfigParser {
         "^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
     )
 
+    /** Whether [body] carries the config at all. Without the flag it is a response whose config failed (§8.3). */
+    fun hasConfig(body: JSONObject): Boolean = body.has(IamSubscriptionConfig.KEY_IAM_ENABLED)
+
     fun parse(body: JSONObject, previous: IamSubscriptionConfig, nowMs: Long): Result {
         val warnings = mutableListOf<String>()
         val k = IamSubscriptionConfig

@@ -28,6 +28,9 @@ internal interface PushInternalListener {
     /** `POST /subscriptions` answered with success; [body] is the parsed response. */
     fun onSubscriptionResponse(body: JSONObject) {}
 
+    /** `POST /sessions` answered with success; [body] is the parsed response (same config fields, D2). */
+    fun onSessionResponse(body: JSONObject) {}
+
     /** The stored subscription id changed: a new registration, a logout delete, or setSubscriptionId(). */
     fun onSubscriptionIdChanged(previous: String?, current: String?) {}
 
@@ -65,6 +68,8 @@ internal object PushInternalHooks {
     fun languageChanged(language: String) = dispatch("onLanguageChanged") { it.onLanguageChanged(language) }
 
     fun subscriptionResponse(body: JSONObject) = dispatch("onSubscriptionResponse") { it.onSubscriptionResponse(body) }
+
+    fun sessionResponse(body: JSONObject) = dispatch("onSessionResponse") { it.onSessionResponse(body) }
 
     fun subscriptionIdChanged(previous: String?, current: String?) {
         if (previous == current) return
