@@ -79,6 +79,9 @@ internal class IamHtmlRenderer(
     /** App to background / foreground while showing. */
     fun setVisible(visible: Boolean) = webView?.setVisible(visible)
 
+    /** The message started closing: the page hears `visibility: false` (§5.3) so it stops media. */
+    fun notifyClosing() = webView?.send(BridgeProtocol.visibility(false))
+
     /**
      * The message is closing. The page is ignored from now on; the WebView is kept for the next
      * message when [moreQueued], else destroyed.

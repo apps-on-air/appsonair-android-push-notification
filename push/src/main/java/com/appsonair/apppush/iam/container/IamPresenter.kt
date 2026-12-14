@@ -91,6 +91,7 @@ internal class IamPresenter(
         val wasDisplayed = state == State.SHOWN
         state = State.DISMISSING
         PushInternalHooks.remove(lifecycle)
+        if (wasDisplayed) renderer.notifyClosing()
         listener.onWillDismiss(message, reason)
         val c = container
         val finish = {

@@ -157,4 +157,15 @@ class IamPresenterTest {
         pageSends("page_view", JSONObject().put("page_id", "p2"))
         assertEquals(listOf("displayed", "page:p1", "page:p2"), events)
     }
+
+    @Test
+    fun closing_tellsThePageItIsNoLongerVisible() {
+        val p = IamPresenter(message(), listener, "en", effects = effects)
+        p.show(activity)
+        pageSends("rendered", JSONObject().put("height", 200))
+        val web = findWebView(activity.window.decorView)!!
+        pageSends("close")
+        val js = shadowOf(web).lastEvaluatedJavascript
+        assertTrue(js, js.contains("visibility") && js.contains("false"))
+    }
 }
