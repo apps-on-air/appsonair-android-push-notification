@@ -3,6 +3,7 @@ package com.appsonair.apppush.iam.model
 import com.appsonair.apppush.iam.CdnResource
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,5 +82,24 @@ class IamSchemaV1Test {
         assertEquals(IamLayout.MODAL, position("CENTER"))
         assertEquals(IamLayout.BANNER_BOTTOM, position("BOTTOM"))
         assertEquals(IamLayout.FULL_SCREEN, position("FULL"))
+    }
+
+    @Test
+    fun tapOutside_defaultsOnForACentredCardOnly() {
+        // Open decision 6: judged by where it shows, so a centred custom-HTML message closes on tap outside.
+        fun tapOutside(layout: String, style: JSONObject?) = IamMessageParser.parse(
+            JSONObject().put("id", "m").put("layout", layout).put("html", "<p>x</p>")
+                .apply { if (style != null) put("style", style) }
+        ).message!!.style.dismissOnOutsideClick
+        fun at(position: String) = JSONObject().put("display_position", position)
+
+        assertTrue(tapOutside("MODAL", null))
+        assertTrue(tapOutside("HTML", null))
+        assertTrue(tapOutside("HTML", JSONObject()))
+        assertTrue(tapOutside("HTML", at("CENTER")))
+        assertFalse(tapOutside("HTML", at("TOP")))
+        assertFalse(tapOutside("HTML", at("FULL")))
+        assertFalse(tapOutside("BANNER_TOP", JSONObject()))
+        assertFalse(tapOutside("HTML", at("CENTER").put("dismiss_on_outside_click", false)))
     }
 }

@@ -114,14 +114,18 @@ internal object IamMessageParser {
     }
 
     private fun parseStyle(json: JSONObject?, layout: IamLayout): IamStyle {
-        json ?: return IamStyle(dismissOnOutsideClick = layout == IamLayout.MODAL)
+        // Tap outside defaults on for a centred card only, judged by where it shows: custom HTML
+        // follows display_position, which defaults to centred (open decision 6).
+        json ?: return IamStyle(dismissOnOutsideClick = layout == IamLayout.MODAL || layout == IamLayout.HTML)
+        val position = displayPosition(json.opt("display_position"))
+        val resolved = if (layout == IamLayout.HTML) position else layout
         return IamStyle(
             dismissible = json.opt("dismissible") as? Boolean ?: true,
-            dismissOnOutsideClick = json.opt("dismiss_on_outside_click") as? Boolean ?: (layout == IamLayout.MODAL),
+            dismissOnOutsideClick = json.opt("dismiss_on_outside_click") as? Boolean ?: (resolved == IamLayout.MODAL),
             autoDismissSeconds = (json.opt("auto_dismiss_seconds") as? Number)?.toInt()?.takeIf { it in 1..3600 },
             animation = enumOrNull<IamAnimation>(json.opt("animation")) ?: IamAnimation.SLIDE,
             overlayColor = (json.opt("overlay_color") as? String)?.let(::parseCssColor),
-            displayPosition = displayPosition(json.opt("display_position"))
+            displayPosition = position
         )
     }
 
