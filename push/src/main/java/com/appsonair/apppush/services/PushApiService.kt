@@ -1,5 +1,6 @@
 package com.appsonair.apppush.services
 
+import com.appsonair.apppush.iam.render.BridgeProtocol
 import com.appsonair.apppush.PushDeviceInfo
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.BuildConfig
@@ -108,6 +109,8 @@ internal object PushApiService {
             .url(url)
             .addHeader(StringConst.AppIdKey, appId)
             .addHeader(StringConst.SdkVersionKey, PushDeviceInfo.SDK_VERSION)
+            // The backend counts "In-app capable" / "Outdated SDK" from it (B16, N5).
+            .addHeader(StringConst.IamBridgeVersionKey, BridgeProtocol.VERSION.toString())
             .addHeader(StringConst.PlatformKey, StringConst.Platform)
             // GET and DELETE carry no body — OkHttp's Request.Builder.method() throws for
             // GET + non-null body, and the delete endpoint identifies the row by path alone.

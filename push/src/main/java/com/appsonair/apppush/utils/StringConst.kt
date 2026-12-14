@@ -33,6 +33,7 @@ internal class StringConst {
 
         const val AppIdKey = "X-App-Id"
         const val SdkVersionKey = "X-SDK-Version"
+        const val IamBridgeVersionKey = "X-Iam-Bridge-Version"
         const val PlatformKey = "X-Platform"
 
         const val Platform = "android"
