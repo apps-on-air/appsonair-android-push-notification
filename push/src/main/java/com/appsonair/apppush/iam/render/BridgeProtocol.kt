@@ -36,8 +36,8 @@ internal object BridgeProtocol {
 
     const val VERSION = 1
 
-    /** Envelopes larger than this are dropped unread. */
-    const val MAX_MESSAGE_CHARS = 16 * 1024
+    /** Envelopes larger than this many UTF-8 bytes are dropped unread. */
+    const val MAX_MESSAGE_BYTES = 16 * 1024
 
     /** Features this SDK offers the page in `init`. */
     val FEATURES = listOf("go_to_page", "visibility", "insets", "theme")
@@ -53,9 +53,29 @@ internal object BridgeProtocol {
         class Rejected(val reason: String) : Parsed()
     }
 
+    /** UTF-8 byte length without allocating the encoded bytes. */
+    private fun utf8Length(s: String): Int {
+        var bytes = 0
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            when {
+                c.code < 0x80 -> bytes += 1
+                c.code < 0x800 -> bytes += 2
+                Character.isHighSurrogate(c) && i + 1 < s.length && Character.isLowSurrogate(s[i + 1]) -> { bytes += 4; i++ }
+                else -> bytes += 3
+            }
+            i++
+        }
+        return bytes
+    }
+
     fun parse(raw: String?): Parsed {
         if (raw == null) return reject("empty")
-        if (raw.length > MAX_MESSAGE_CHARS) return reject("larger than $MAX_MESSAGE_CHARS chars")
+        // Cheap first: every char is at least one byte, at most three for a BMP char / surrogate.
+        if (raw.length > MAX_MESSAGE_BYTES || (raw.length * 3 > MAX_MESSAGE_BYTES && utf8Length(raw) > MAX_MESSAGE_BYTES)) {
+            return reject("larger than $MAX_MESSAGE_BYTES bytes")
+        }
         val env = runCatching { JSONObject(raw) }.getOrNull() ?: return reject("not a JSON object")
         val v = env.opt("v")
         if (v !is Int) return reject("v is not an integer")

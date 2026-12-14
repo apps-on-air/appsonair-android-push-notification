@@ -56,7 +56,10 @@ class BridgeAndDocumentTest {
         assertTrue(rejected(env("rendered", JSONObject().put("height", 1e9))))
         assertTrue(rejected(env("action", JSONObject().put("action_id", ""))))
         assertTrue(rejected(env("action", JSONObject().put("action_id", "x".repeat(200)))))
-        assertTrue(rejected(env("log", JSONObject().put("message", "x".repeat(BridgeProtocol.MAX_MESSAGE_CHARS)))))
+        assertTrue(rejected(env("log", JSONObject().put("message", "x".repeat(BridgeProtocol.MAX_MESSAGE_BYTES)))))
+        // The limit is UTF-8 bytes: 6 000 three-byte chars fit in characters but not in 16 KB.
+        assertTrue(rejected(env("log", JSONObject().put("message", "€".repeat(6_000)))))
+        assertFalse(rejected(env("log", JSONObject().put("message", "€".repeat(5_000)))))
     }
 
     @Test
