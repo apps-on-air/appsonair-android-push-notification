@@ -190,6 +190,7 @@ class IamEventsTest {
         language = { "en" },
         consent = { consent },
         clock = { now },
+        sessionId = { "sess-now" },
         emitError = { errors += it }
     )
 
@@ -322,5 +323,77 @@ class IamEventsTest {
         now += IamPreviews.HOLD_MS + 1
         p.onForeground()
         assertEquals(1, shown.size)
+    }
+
+    private fun previewItem() = JSONObject().put("id", "m9").put("layout", "MODAL").put("html", "<p>hi</p>")
+
+    @Test
+    fun preview_acceptsTheMessageItemItself() {
+        previewAnswer = PushApiService.Result.Success(previewItem())
+        previews().handlePush(mapOf(IamPreviews.PREVIEW_KEY to "pv_1"))
+        assertEquals(listOf("m9:true"), shown)
+    }
+
+    // MARK: - N2 fallback
+
+    private val answers = mutableMapOf<String, PushApiService.Result>()
+    private var testDevice = true
+
+    private fun fallbackPreviews() = IamPreviews(
+        show = { shown += "${it.id}:${it.isPreview}" },
+        isForeground = { foreground },
+        runOnMain = { it.run() },
+        clock = { now },
+        get = { path, done -> fetched += path; answers[path]?.let(done) },
+        subscriptionId = { subscriptionId },
+        isTestDevice = { testDevice }
+    )
+
+    private fun pending(vararg ids: String) = PushApiService.Result.Success(JSONObject().put("previews",
+        org.json.JSONArray().apply { ids.forEach { put(JSONObject().put("preview_id", it).put("expires_at", "2030-01-01T00:00:00Z")) } }))
+
+    @Test
+    fun fallback_onATestDevice_fetchesPendingPreviewsOnce() {
+        answers["subscriptions/sub-1/in-app-messages/previews"] = pending("pv_1", "bad/id")
+        answers["in-app-messages/previews/pv_1"] = PushApiService.Result.Success(previewItem())
+        val p = fallbackPreviews()
+        p.checkPending()
+        assertEquals(listOf("subscriptions/sub-1/in-app-messages/previews", "in-app-messages/previews/pv_1"), fetched)
+        assertEquals(listOf("m9:true"), shown)
+
+        // The push arriving late, and the next check, do not show it again.
+        p.handlePush(mapOf(IamPreviews.PREVIEW_KEY to "pv_1"))
+        p.checkPending()
+        assertEquals(2, fetched.size) // within 2 minutes: not asked again
+        now += IamPreviews.PENDING_CHECK_INTERVAL_MS
+        p.checkPending()
+        assertEquals(1, shown.size)
+        assertEquals(3, fetched.size)
+    }
+
+    @Test
+    fun fallback_skipsNonTestDevicesAndUnregisteredOnes() {
+        val p = fallbackPreviews()
+        testDevice = false
+        p.checkPending()
+        testDevice = true
+        subscriptionId = null
+        p.checkPending()
+        assertTrue(fetched.isEmpty())
+    }
+
+    @Test
+    fun fallback_retriesAPreviewWhoseFetchFailed_butNotAnExpiredOne() {
+        answers["subscriptions/sub-1/in-app-messages/previews"] = pending("pv_1", "pv_2")
+        answers["in-app-messages/previews/pv_1"] = PushApiService.Result.Failure("offline", retryable = true)
+        answers["in-app-messages/previews/pv_2"] = PushApiService.Result.Failure("gone", retryable = false, code = 404)
+        val p = fallbackPreviews()
+        p.checkPending()
+        answers["in-app-messages/previews/pv_1"] = PushApiService.Result.Success(previewItem())
+        now += IamPreviews.PENDING_CHECK_INTERVAL_MS
+        p.checkPending()
+        assertEquals(listOf("m9:true"), shown)
+        assertEquals(2, fetched.count { it == "in-app-messages/previews/pv_1" })
+        assertEquals(1, fetched.count { it == "in-app-messages/previews/pv_2" })
     }
 }

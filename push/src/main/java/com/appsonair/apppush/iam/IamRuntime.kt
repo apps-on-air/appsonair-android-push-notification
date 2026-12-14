@@ -126,7 +126,9 @@ internal object IamRuntime : PushInternalListener {
         previews = IamPreviews(
             show = { e.showPreview(it) },
             isForeground = { PushSessionManager.isForeground && AppPushService.resumedActivity != null },
-            runOnMain = { main.post(it) }
+            runOnMain = { main.post(it) },
+            subscriptionId = { AppPushService.subscriptionId },
+            isTestDevice = { IamController.snapshot.config.isTestDevice }
         )
         PushInternalHooks.add(this)
         triggers.addListener { keys -> onMain { e.onTriggersChanged(keys) } }
@@ -190,6 +192,7 @@ internal object IamRuntime : PushInternalListener {
             engine?.onForeground()
             previews?.onForeground()
         }
+        previews?.checkPending()
     }
     override fun onBackground() = onMain { engine?.onBackground() }
     override fun onActivityResumed(activity: Activity) = onMain { engine?.onActivityResumed() }
