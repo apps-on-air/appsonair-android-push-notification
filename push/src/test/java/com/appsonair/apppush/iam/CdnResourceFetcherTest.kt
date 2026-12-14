@@ -19,6 +19,19 @@ import java.io.File
 @Config(sdk = [33])
 class CdnResourceFetcherTest {
 
+    @Test
+    fun savedFiles_areTiedToTheAppId() {
+        val body = """{"v":1,"segments":[]}""".toByteArray()
+        val meta = CdnFileMeta("cdn.example", "e1", null, IamFileStore.sha256Hex(body), now)
+        assertTrue(IamFileStore(dir, "app-a").save(CdnResource.Segments, body, meta))
+        assertEquals("app-a", IamFileStore(dir, "app-a").readMeta(CdnResource.Segments)!!.appId)
+        assertTrue(IamFileStore(dir, "app-a").load(CdnResource.Segments) != null)
+        assertNull(IamFileStore(dir, "app-b").load(CdnResource.Segments))
+        // Saved before the app id was recorded: kept.
+        assertTrue(IamFileStore(dir).save(CdnResource.Segments, body, meta))
+        assertTrue(IamFileStore(dir, "app-b").load(CdnResource.Segments) != null)
+    }
+
     private companion object {
         const val APP = "app-1"
         const val SEG = "$APP/segment/segments.json"

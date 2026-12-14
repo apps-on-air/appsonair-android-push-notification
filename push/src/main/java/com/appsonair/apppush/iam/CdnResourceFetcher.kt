@@ -119,7 +119,8 @@ internal class CdnResourceFetcher(
             etag = get.headers[ETAG]?.takeIf { it.isNotBlank() },
             lastModified = get.headers[LAST_MODIFIED]?.takeIf { it.isNotBlank() },
             sha256 = IamFileStore.sha256Hex(body),
-            fetchedAtMs = clock()
+            fetchedAtMs = clock(),
+            appId = appId
         )
         if (cached != null && cached.meta.sha256 == meta.sha256) {
             store.saveMeta(resource, meta)

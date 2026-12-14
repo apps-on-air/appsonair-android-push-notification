@@ -18,7 +18,9 @@ internal data class CdnFileMeta(
     /** Hex sha256 of the body, checked on load. */
     val sha256: String,
     /** Last successful check (HEAD match or valid GET), epoch ms. Drives the 72 h limit (M27). */
-    val fetchedAtMs: Long
+    val fetchedAtMs: Long,
+    /** App the file was fetched for; null in files saved before it was recorded. */
+    val appId: String? = null
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("domain", domain)
@@ -26,6 +28,7 @@ internal data class CdnFileMeta(
         .put("lastModified", lastModified ?: JSONObject.NULL)
         .put("sha256", sha256)
         .put("fetchedAt", fetchedAtMs)
+        .put("appId", appId ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(json: JSONObject): CdnFileMeta? = runCatching {
@@ -34,7 +37,8 @@ internal data class CdnFileMeta(
                 etag = json.optString("etag").takeUnless { json.isNull("etag") || it.isEmpty() },
                 lastModified = json.optString("lastModified").takeUnless { json.isNull("lastModified") || it.isEmpty() },
                 sha256 = json.getString("sha256"),
-                fetchedAtMs = json.getLong("fetchedAt")
+                fetchedAtMs = json.getLong("fetchedAt"),
+                appId = json.optString("appId").takeUnless { json.isNull("appId") || it.isEmpty() }
             )
         }.getOrNull()
     }
@@ -47,9 +51,10 @@ internal class CachedCdnFile(val body: ByteArray, val json: JSONObject, val meta
  * Saved CDN files in `noBackupFilesDir/appsonair_iam/`: `{name}.json` (the body exactly as
  * downloaded) and `{name}.meta.json`. Each is written with AtomicFile, the body first, so the
  * metadata never points at a body that is not there. A body whose sha256 does not match its
- * metadata is treated as missing.
+ * metadata is treated as missing, and so is a file fetched for another app id than [appId], so a
+ * build pointed at another app never shows this one's messages.
  */
-internal class IamFileStore(private val dir: File) {
+internal class IamFileStore(private val dir: File, private val appId: String? = null) {
 
     fun load(resource: CdnResource): CachedCdnFile? {
         val meta = readMeta(resource) ?: return null
@@ -75,9 +80,15 @@ internal class IamFileStore(private val dir: File) {
             if (it !is FileNotFoundException) warn("$resource metadata unreadable", it)
             return null
         }
-        return runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
+        val meta = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
             ?.let(CdnFileMeta::fromJson)
-            ?: run { warn("$resource metadata damaged — ignored"); null }
+            ?: run { warn("$resource metadata damaged — ignored"); return null }
+        // Files saved before the app id was recorded are kept: they were written by this install.
+        if (appId != null && meta.appId != null && meta.appId != appId) {
+            warn("$resource belongs to another app id — ignored")
+            return null
+        }
+        return meta
     }
 
     /** Body, then metadata. Returns false if either write failed; a failed body write leaves the old pair intact. */
@@ -86,7 +97,7 @@ internal class IamFileStore(private val dir: File) {
 
     /** Metadata only: same body, new validators or check time. */
     fun saveMeta(resource: CdnResource, meta: CdnFileMeta): Boolean =
-        write(metaFile(resource), meta.toJson().toString().toByteArray(Charsets.UTF_8))
+        write(metaFile(resource), meta.copy(appId = appId ?: meta.appId).toJson().toString().toByteArray(Charsets.UTF_8))
 
     private fun bodyFile(resource: CdnResource) = File(dir, "${resource.fileName}.json")
     private fun metaFile(resource: CdnResource) = File(dir, "${resource.fileName}.meta.json")

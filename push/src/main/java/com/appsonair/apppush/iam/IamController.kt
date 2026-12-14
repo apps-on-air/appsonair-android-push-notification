@@ -139,7 +139,7 @@ internal object IamController : PushInternalListener {
         // Registers for memory trims; creates no WebView (§8.6: never in initialize()).
         IamWebViewPool.init(app)
         configStore = IamConfigStore(app, appId)
-        val files = IamFileStore(IamConfigStore.dir(app)).also { fileStore = it }
+        val files = IamFileStore(IamConfigStore.dir(app), appId.ifBlank { null }).also { fileStore = it }
         // The files live under the app id: without one there is nothing to fetch. initialize()
         // already logs the missing manifest entry as an error.
         fetcher = if (appId.isBlank()) null
