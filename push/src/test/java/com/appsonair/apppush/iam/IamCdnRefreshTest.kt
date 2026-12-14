@@ -46,7 +46,7 @@ class IamCdnRefreshTest {
     private val snapshotChanges = mutableListOf<IamSnapshot>()
 
     private fun response(enabled: Boolean, domains: List<String> = listOf(CDN1, CDN2)) = JSONObject()
-        .put("isIAMEnabled", enabled)
+        .put("isInAppMessagingEnabled", enabled)
         .put("isPushEnabled", true)
         .put("cdnDomains", JSONArray(domains))
         .put("sessionCount", 1)

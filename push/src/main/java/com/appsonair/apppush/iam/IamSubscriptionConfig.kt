@@ -43,7 +43,7 @@ internal data class IamSubscriptionConfig(
 
     companion object {
         // Same names as the Subscription response, so the saved file and the wire read alike.
-        const val KEY_IAM_ENABLED = "isIAMEnabled"
+        const val KEY_IAM_ENABLED = "isInAppMessagingEnabled"
         const val KEY_PUSH_ENABLED = "isPushEnabled"
         const val KEY_CDN_DOMAINS = "cdnDomains"
         const val KEY_SESSION_COUNT = "sessionCount"

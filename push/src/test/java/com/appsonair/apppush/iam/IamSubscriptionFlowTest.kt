@@ -55,7 +55,7 @@ class IamSubscriptionFlowTest {
 
     private fun response(iamEnabled: Boolean, tags: Any? = null) = JSONObject()
         .put("subscriptionId", "sub-1")
-        .put("isIAMEnabled", iamEnabled)
+        .put("isInAppMessagingEnabled", iamEnabled)
         .put("isPushEnabled", true)
         .put("cdnDomains", JSONArray(listOf("blob.appsonair.com", "blob-sg.appsonair.com")))
         .put("sessionCount", 3)
@@ -171,7 +171,7 @@ class IamSubscriptionFlowTest {
     @Test
     fun invalidField_keepsTheLastSavedValue() {
         answers += PushApiService.Result.Success(response(true), 200)
-        answers += PushApiService.Result.Success(response(true).put("cdnDomains", "nope").put("isIAMEnabled", "false"), 200)
+        answers += PushApiService.Result.Success(response(true).put("cdnDomains", "nope").put("isInAppMessagingEnabled", "false"), 200)
         PushSubscriptionService.register(context, "launch 1")
         PushSubscriptionService.register(context, "launch 2")
 

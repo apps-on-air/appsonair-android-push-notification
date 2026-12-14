@@ -23,7 +23,7 @@ class SubscriptionConfigParserTest {
 
     private fun full() = JSONObject()
         .put("subscriptionId", "sub-1")
-        .put("isIAMEnabled", true)
+        .put("isInAppMessagingEnabled", true)
         .put("isPushEnabled", false)
         .put("cdnDomains", JSONArray(listOf("blob.appsonair.com", "blob-sg.appsonair.com")))
         .put("sessionCount", 42)
@@ -78,7 +78,7 @@ class SubscriptionConfigParserTest {
     @Test
     fun wrongTypes_areNotCoerced_andKeepThePreviousValue() {
         val body = full()
-            .put("isIAMEnabled", "true")
+            .put("isInAppMessagingEnabled", "true")
             .put("sessionCount", "42")
             .put("sessionTotalTime", -5)
             .put("isTestDevice", 1)
