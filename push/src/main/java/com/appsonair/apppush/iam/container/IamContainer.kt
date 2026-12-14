@@ -587,7 +587,7 @@ internal class IamContainer(
         const val MODAL_MAX_WIDTH_DP = 480
         const val MODAL_MAX_HEIGHT_FRACTION = 0.85f
         const val SWIPE_FRACTION = 0.3f
-        val DEFAULT_DIM = Color.argb(0x99, 0, 0, 0)
+        val DEFAULT_DIM = Color.argb(0x80, 0, 0, 0)
     }
 }
 
