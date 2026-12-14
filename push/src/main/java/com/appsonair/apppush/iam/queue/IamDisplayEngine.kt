@@ -119,7 +119,8 @@ internal class IamDisplayEngine(
     fun onSnapshot(next: IamSnapshot, parsed: List<IamMessage>) {
         snapshot = next
         messages = parsed
-        state.retainOnly(parsed.mapTo(HashSet()) { it.id })
+        // No messages file (e.g. a language with nothing saved yet) says nothing about what is published.
+        if (next.messages != null) state.notePublished(parsed.mapTo(HashSet()) { it.id }, wallClock())
         if (!next.config.isIAMEnabled) return stopAll(IamDismissReason.SYSTEM, "IAM turned off")
         // Queued messages that are no longer published, or changed, go.
         val byId = parsed.associateBy { it.id }

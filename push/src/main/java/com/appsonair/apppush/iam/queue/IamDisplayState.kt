@@ -16,7 +16,8 @@ import java.io.File
  */
 internal class IamDisplayState(dir: File?) {
 
-    data class Entry(val count: Int, val lastShownMs: Long, val clicked: Boolean = false)
+    /** [lastPublishedMs]: last time the message was seen in a messages file (or shown); drives pruning. */
+    data class Entry(val count: Int, val lastShownMs: Long, val clicked: Boolean = false, val lastPublishedMs: Long = lastShownMs)
 
     private val file: AtomicFile? = dir?.let { AtomicFile(File(it, "state.json")) }
     private val entries = HashMap<String, Entry>()
@@ -31,7 +32,7 @@ internal class IamDisplayState(dir: File?) {
 
     fun recordShown(messageId: String, nowMs: Long) {
         val previous = entries[messageId]
-        entries[messageId] = Entry((previous?.count ?: 0) + 1, nowMs, previous?.clicked ?: false)
+        entries[messageId] = Entry((previous?.count ?: 0) + 1, nowMs, previous?.clicked ?: false, nowMs)
         lastShownAnyMs = nowMs
         save()
     }
@@ -56,9 +57,23 @@ internal class IamDisplayState(dir: File?) {
         }
     }
 
-    /** Forgets messages that are no longer published, so the file does not grow forever. */
-    fun retainOnly(publishedIds: Set<String>) {
-        if (entries.keys.retainAll(publishedIds)) save()
+    /**
+     * A messages file was loaded with [publishedIds]. Counters of messages missing from it are kept
+     * (a paused message or a suspended plan comes back with its counters: M8, M13, M23); only
+     * entries absent from every file for [PRUNE_AFTER_MS] are forgotten, so the file stays small.
+     */
+    fun notePublished(publishedIds: Set<String>, nowMs: Long) {
+        var changed = false
+        for (id in publishedIds) {
+            val entry = entries[id] ?: continue
+            // Refresh at most daily, so a new file doesn't always mean a disk write.
+            if (nowMs - entry.lastPublishedMs > PUBLISHED_REFRESH_MS) {
+                entries[id] = entry.copy(lastPublishedMs = nowMs)
+                changed = true
+            }
+        }
+        if (entries.values.removeAll { nowMs - it.lastPublishedMs > PRUNE_AFTER_MS }) changed = true
+        if (changed) save()
     }
 
     private fun load() {
@@ -70,7 +85,8 @@ internal class IamDisplayState(dir: File?) {
             val messages = json.optJSONObject("messages") ?: JSONObject()
             for (id in messages.keys()) {
                 val e = messages.optJSONObject(id) ?: continue
-                entries[id] = Entry(e.optInt("count"), e.optLong("last_shown_ms"), e.optBoolean("clicked"))
+                val lastShown = e.optLong("last_shown_ms")
+                entries[id] = Entry(e.optInt("count"), lastShown, e.optBoolean("clicked"), e.optLong("last_published_ms", lastShown))
             }
         }.onFailure { AppPushService.log("IAM: display counters unreadable — starting fresh.", LogLevel.WARN, it) }
     }
@@ -78,7 +94,7 @@ internal class IamDisplayState(dir: File?) {
     private fun save() {
         val f = file ?: return
         val messages = JSONObject()
-        entries.forEach { (id, e) -> messages.put(id, JSONObject().put("count", e.count).put("last_shown_ms", e.lastShownMs).put("clicked", e.clicked)) }
+        entries.forEach { (id, e) -> messages.put(id, JSONObject().put("count", e.count).put("last_shown_ms", e.lastShownMs).put("clicked", e.clicked).put("last_published_ms", e.lastPublishedMs)) }
         val json = JSONObject().put("v", 1).put("messages", messages)
         lastShownAnyMs?.let { json.put("last_shown_any_ms", it) }
         var out: java.io.FileOutputStream? = null
@@ -91,5 +107,10 @@ internal class IamDisplayState(dir: File?) {
             out?.let { f.failWrite(it) }
             AppPushService.log("IAM: could not save display counters.", LogLevel.WARN, t)
         }
+    }
+
+    companion object {
+        const val PRUNE_AFTER_MS = 90L * 24 * 60 * 60 * 1000
+        private const val PUBLISHED_REFRESH_MS = 24L * 60 * 60 * 1000
     }
 }

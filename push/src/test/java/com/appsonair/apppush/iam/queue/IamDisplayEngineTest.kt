@@ -297,6 +297,34 @@ class IamDisplayEngineTest {
     }
 
     @Test
+    fun displayCounters_survive_aMessageLeavingTheFile_andAMissingMessagesFile() {
+        engine.onSessionStarted()
+        load(msg("a"))
+        showAndClose("a")
+        // Paused in the console: the file no longer has it.
+        load(msg("b"))
+        assertEquals(1, state["a"]!!.count)
+        // A language with no saved file yet: no messages file at all.
+        engine.onSnapshot(snapshot().copy(messages = null), emptyList())
+        assertEquals(1, state["a"]!!.count)
+        // Back (resumed): ONCE still holds.
+        log.clear()
+        engine.onSessionStarted()
+        load(msg("a"))
+        assertTrue(log.none { it == "show:a" })
+    }
+
+    @Test
+    fun displayCounters_areForgotten_afterNinetyDaysOutOfEveryFile() {
+        engine.onSessionStarted()
+        load(msg("a"))
+        showAndClose("a")
+        now += IamDisplayState.PRUNE_AFTER_MS + 1
+        load(msg("b"))
+        assertNull(state["a"])
+    }
+
+    @Test
     fun preview_jumpsTheQueue_andIgnoresPaused() {
         engine.onSessionStarted()
         engine.paused = true
