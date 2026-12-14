@@ -215,4 +215,48 @@ class IamContainerTest {
         assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, cardOf(content).layoutParams.height)
         assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, cardOf(content).layoutParams.width)
     }
+
+    @Test
+    fun resize_animatesToTheNewClampedHeight_over150ms() {
+        val a = activity()
+        val content = View(a)
+        val c = container(IamLayout.MODAL, content = content)
+        c.attach(a)
+        c.reveal(100)
+        val d = a.resources.displayMetrics.density
+        c.resize(200)
+        // Not there at once …
+        assertTrue(cardOf(content).layoutParams.height < (200 * d).roundToInt())
+        idle(IamContainer.RESIZE_MS + 50)
+        // … but there once the animation ran.
+        assertEquals((200 * d).roundToInt(), cardOf(content).layoutParams.height)
+    }
+
+    @Test
+    fun modalSlide_scalesFrom092WithAFade() {
+        val a = activity()
+        val content = View(a)
+        val c = container(IamLayout.MODAL, IamStyle(animation = IamAnimation.SLIDE), content)
+        c.attach(a)
+        c.reveal(100)
+        val card = cardOf(content)
+        assertEquals(IamContainer.MODAL_START_SCALE, card.scaleX)
+        assertEquals(0f, card.alpha)
+        assertEquals(0f, card.translationY)
+        idle(1_000)
+        assertEquals(1f, card.scaleX)
+        assertEquals(1f, card.alpha)
+    }
+
+    @Test
+    fun autoDismiss_startsWhenTheInAnimationEnds() {
+        val a = activity()
+        val c = container(IamLayout.BANNER_TOP, IamStyle(autoDismissSeconds = 1, animation = IamAnimation.FADE), View(a))
+        c.attach(a)
+        c.reveal(80)
+        idle(1_000) // in-animation (250 ms) + 750 ms: not yet 1 s since it ended
+        assertTrue(requests.isEmpty())
+        idle(300)
+        assertEquals(listOf(IamDismissReason.AUTO), requests)
+    }
 }

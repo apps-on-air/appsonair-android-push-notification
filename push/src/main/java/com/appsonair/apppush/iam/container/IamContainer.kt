@@ -2,6 +2,7 @@ package com.appsonair.apppush.iam.container
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -19,6 +20,8 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -73,6 +76,15 @@ internal class IamContainer(
     private var revealed = false
     private var dismissing = false
     private var contentHeightDp = 0
+    /** Card height while a resize animates; null = follow [contentHeightDp]. */
+    private var animatedHeightPx: Int? = null
+    private var heightAnimator: ValueAnimator? = null
+    /** The in-animation has ended: auto-dismiss may count from here. */
+    private var entered = false
+    private val enteredTask = Runnable {
+        entered = true
+        updateAutoDismiss()
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var back: BackRegistration? = null
     private val hiddenFromA11y = mutableListOf<Pair<View, Int>>()
@@ -143,16 +155,42 @@ internal class IamContainer(
         applyBackdrop()
         if (isBlocking) hideHostFromA11y()
         registerBack()
-        animateIn(c)
+        val enterMs = animateIn(c)
         if (isBlocking) content.requestFocus()
-        startAutoDismiss()
+        // Auto-dismiss starts when the in-animation ends.
+        if (enterMs > 0) handler.postDelayed(enteredTask, enterMs) else enteredTask.run()
     }
 
-    /** The page asked for a new height. */
+    /** The page asked for a new height: re-clamp and animate there over [RESIZE_MS]. */
     fun resize(heightDp: Int) {
         if (!revealed || dismissing) return
+        val c = card ?: return
         contentHeightDp = heightDp
-        layoutCard()
+        heightAnimator?.cancel()
+        heightAnimator = null
+        val from = c.layoutParams?.height ?: 0
+        val target = targetHeightPx(c.context, maxCardSizePx(c.context).second)
+        if (layout == IamLayout.FULL_SCREEN || from <= 0 || from == target) {
+            animatedHeightPx = null
+            layoutCard()
+            return
+        }
+        heightAnimator = ValueAnimator.ofInt(from, target).apply {
+            duration = RESIZE_MS
+            addUpdateListener {
+                animatedHeightPx = it.animatedValue as Int
+                layoutCard()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (heightAnimator !== animation) return
+                    heightAnimator = null
+                    animatedHeightPx = null
+                    layoutCard()
+                }
+            })
+            start()
+        }
     }
 
     /** Moves the overlay to [next] (the user changed Activity), keeping the page as it is. */
@@ -182,6 +220,9 @@ internal class IamContainer(
         if (dismissing) return
         dismissing = true
         handler.removeCallbacks(autoTask)
+        handler.removeCallbacks(enteredTask)
+        heightAnimator?.cancel()
+        heightAnimator = null
         back?.unregister()
         back = null
         val c = card
@@ -254,16 +295,19 @@ internal class IamContainer(
         }.let { (w, h) -> max(w, 1) to max(h, 1) }
     }
 
+    /** The card height layoutCard() applies: the page's height clamped to the layout maximum. */
+    private fun targetHeightPx(ctx: Context, maxH: Int): Int = when {
+        layout == IamLayout.FULL_SCREEN -> ViewGroup.LayoutParams.MATCH_PARENT
+        !revealed -> maxH
+        else -> animatedHeightPx?.coerceIn(1, maxH) ?: (contentHeightDp * density(ctx)).roundToInt().coerceIn(1, maxH)
+    }
+
     private fun layoutCard() {
         val c = card ?: return
         val ctx = c.context
         val d = density(ctx)
         val (maxW, maxH) = maxCardSizePx(ctx)
-        val height = when {
-            layout == IamLayout.FULL_SCREEN -> ViewGroup.LayoutParams.MATCH_PARENT
-            !revealed -> maxH
-            else -> (contentHeightDp * d).roundToInt().coerceIn(1, maxH)
-        }
+        val height = targetHeightPx(ctx, maxH)
         val lp = (c.layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(0, 0)
         lp.width = if (layout == IamLayout.FULL_SCREEN) ViewGroup.LayoutParams.MATCH_PARENT else maxW
         lp.height = height
@@ -345,14 +389,9 @@ internal class IamContainer(
 
     // ---- auto-dismiss ------------------------------------------------------------------------
 
-    private fun startAutoDismiss() {
-        if (autoRemainingMs == null) return
-        updateAutoDismiss()
-    }
-
     private fun updateAutoDismiss() {
         val remaining = autoRemainingMs ?: return
-        if (!revealed || dismissing) return
+        if (!revealed || !entered || dismissing) return
         val shouldRun = !autoPausedForBackground && !autoPausedForA11y
         if (autoScheduled && !shouldRun) {
             handler.removeCallbacks(autoTask)
@@ -382,35 +421,50 @@ internal class IamContainer(
         else -> (c.height.takeIf { it > 0 } ?: c.layoutParams.height.coerceAtLeast(0)).toFloat() + insets.bottom
     }
 
-    private fun animateIn(c: CardLayout) {
+    /** The modal's SLIDE is a scale from [MODAL_START_SCALE] with a fade (banners and full screen slide). */
+    private val scalesInsteadOfSliding get() = layout == IamLayout.MODAL
+
+    /** Starts the in-animation; returns its length in ms (0 = none). */
+    private fun animateIn(c: CardLayout): Long {
         val backdrop = root?.background
         val kind = animationKind(c.context)
+        val ms = if (kind == IamAnimation.NONE) 0L else duration(c.context, true)
         when (kind) {
             IamAnimation.NONE -> Unit
             IamAnimation.FADE -> {
                 c.alpha = 0f
-                c.animate().alpha(1f).setDuration(duration(c.context, true)).start()
+                c.animate().alpha(1f).setDuration(ms).setInterpolator(DecelerateInterpolator()).start()
             }
-            IamAnimation.SLIDE -> {
+            IamAnimation.SLIDE -> if (scalesInsteadOfSliding) {
+                c.alpha = 0f
+                c.scaleX = MODAL_START_SCALE
+                c.scaleY = MODAL_START_SCALE
+                c.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ms).setInterpolator(DecelerateInterpolator()).start()
+            } else {
                 c.post {
                     c.translationY = slideDistance(c)
-                    c.animate().translationY(0f).setDuration(duration(c.context, true)).start()
+                    c.animate().translationY(0f).setDuration(ms).setInterpolator(DecelerateInterpolator()).start()
                 }
             }
         }
         // The backdrop fades in under the card, whatever the card does.
         if (backdrop != null && kind != IamAnimation.NONE) {
             root?.alpha = 0f
-            root?.animate()?.alpha(1f)?.setDuration(duration(c.context, true))?.start()
+            root?.animate()?.alpha(1f)?.setDuration(ms)?.start()
         }
+        return ms
     }
 
     private fun animateOut(c: CardLayout, end: () -> Unit) {
         val kind = animationKind(c.context)
         if (kind == IamAnimation.NONE) return end()
         val ms = duration(c.context, false)
-        val anim = c.animate().setDuration(ms)
-        if (kind == IamAnimation.FADE) anim.alpha(0f) else anim.translationY(slideDistance(c))
+        val anim = c.animate().setDuration(ms).setInterpolator(AccelerateInterpolator())
+        when {
+            kind == IamAnimation.FADE -> anim.alpha(0f)
+            scalesInsteadOfSliding -> anim.alpha(0f).scaleX(MODAL_START_SCALE).scaleY(MODAL_START_SCALE)
+            else -> anim.translationY(slideDistance(c))
+        }
         root?.takeIf { it.background != null }?.animate()?.alpha(0f)?.setDuration(ms)?.start()
         var done = false
         anim.setListener(object : AnimatorListenerAdapter() {
@@ -524,6 +578,8 @@ internal class IamContainer(
         const val ENTER_MS = 250L
         const val EXIT_MS = 200L
         const val REDUCED_MOTION_MS = 150L
+        const val RESIZE_MS = 150L
+        const val MODAL_START_SCALE = 0.92f
         const val BANNER_MARGIN_DP = 12
         const val BANNER_MAX_WIDTH_DP = 600
         const val BANNER_MAX_HEIGHT_FRACTION = 0.4f
