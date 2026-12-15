@@ -534,7 +534,10 @@ internal class IamContainer(
                 MotionEvent.ACTION_MOVE -> {
                     track(ev)
                     val dy = (ev.rawY - downY) * sign
-                    if (dy > touchSlop) { dragging = true; parent?.requestDisallowInterceptTouchEvent(true) }
+                    // A page taller than the banner scrolls first: the drag dismisses only
+                    // once the page is at its end in the swipe's direction.
+                    val pageCanScroll = content.canScrollVertically(if (layout == IamLayout.BANNER_TOP) 1 else -1)
+                    if (dy > touchSlop && !pageCanScroll) { dragging = true; parent?.requestDisallowInterceptTouchEvent(true) }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endTracking()
             }

@@ -5,6 +5,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -158,6 +159,25 @@ class IamContainerTest {
         assertTrue("height ${lp.height} vs screen $screen", lp.height <= screen * 0.41f)
         assertFalse(rootOf(content).isClickable)
         assertNull(rootOf(content).background)
+    }
+
+    @Test
+    fun banner_tallPageScrollsFirst_thenTheSwipeDismisses() {
+        val a = activity()
+        var canScroll = true
+        val content = object : View(a) { override fun canScrollVertically(direction: Int) = direction < 0 && canScroll }
+        val c = container(IamLayout.BANNER_BOTTOM, content = content)
+        c.attach(a)
+        c.reveal(80)
+        val card = cardOf(content)
+        fun drag(): Boolean {
+            val t = android.os.SystemClock.uptimeMillis()
+            card.onInterceptTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 50f, 10f, 0))
+            return card.onInterceptTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_MOVE, 50f, 200f, 0))
+        }
+        assertFalse(drag()) // the page is scrolled down: the drag scrolls it back up
+        canScroll = false
+        assertTrue(drag()) // at the top: the same drag swipes the banner away
     }
 
     @Test
