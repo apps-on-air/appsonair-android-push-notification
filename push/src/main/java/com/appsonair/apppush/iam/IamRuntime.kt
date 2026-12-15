@@ -140,6 +140,25 @@ internal object IamRuntime : PushInternalListener {
         if (AppPushService.resumedActivity != null) onMain { e.onSessionStarted() }
     }
 
+    /**
+     * A message from the app itself, shown as a test preview (`Debug.showInAppMessage`): no
+     * triggers, audience, schedule or frequency checks, no events sent and nothing counted.
+     */
+    fun showLocalPreview(json: String): Boolean {
+        val e = engine ?: run {
+            AppPushService.log("IAM: showInAppMessage() before initialize() — nothing shown.", LogLevel.WARN)
+            return false
+        }
+        val parsed = runCatching { IamMessageParser.parse(JSONObject(json)) }.getOrElse {
+            AppPushService.log("IAM: showInAppMessage(): not a JSON object — ${it.message}", LogLevel.ERROR)
+            return false
+        }
+        if (parsed.problems.isNotEmpty()) AppPushService.log("IAM: showInAppMessage(): ${parsed.problems.joinToString("; ")}", LogLevel.WARN)
+        val message = parsed.message ?: return false
+        onMain { e.showPreview(message) }
+        return true
+    }
+
     /** From the FCM service before anything else sees the push. True = it was a preview. */
     fun handlePreviewPush(data: Map<String, String>): Boolean = previews?.handlePush(data) ?: false
 
