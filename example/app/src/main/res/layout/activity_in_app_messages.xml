@@ -24,6 +24,23 @@
 
             <TextView
                 style="@style/SectionHeader"
+                android:text="@string/section_iam_samples" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/iam_samples_hint"
+                android:textSize="13sp" />
+
+            <!-- One button per sample message, added in code from DummyInAppMessages. -->
+            <LinearLayout
+                android:id="@+id/sampleButtons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                style="@style/SectionHeader"
                 android:text="@string/section_iam_triggers" />
 
             <LinearLayout

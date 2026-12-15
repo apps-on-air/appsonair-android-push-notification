@@ -3,7 +3,10 @@ package com.appsonair.pushexample
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
+import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.IInAppMessageClickListener
 import com.appsonair.apppush.IInAppMessageLifecycleListener
 import com.appsonair.apppush.InAppMessageDidDismissEvent
@@ -64,6 +67,18 @@ class InAppMessagesActivity : Activity() {
     }
 
     private fun wire() = with(binding) {
+        DummyInAppMessages.all.forEach { sample ->
+            sampleButtons.addView(Button(this@InAppMessagesActivity).apply {
+                text = sample.label
+                isAllCaps = false
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                setOnClickListener {
+                    val shown = AppPushService.Debug.showInAppMessage(sample.json)
+                    log(if (shown) "sample: ${sample.label}" else "sample ${sample.label} rejected (see Logcat)")
+                }
+            })
+        }
+
         btnAddTrigger.setOnClickListener {
             val key = etTriggerKey.input() ?: return@setOnClickListener log("addTrigger: enter a key")
             val raw = etTriggerValue.input() ?: return@setOnClickListener log("addTrigger: enter a value")

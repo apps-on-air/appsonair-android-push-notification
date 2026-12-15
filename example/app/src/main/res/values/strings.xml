@@ -13,6 +13,8 @@
     <string name="section_log">Log</string>
     <string name="section_in_app">In-app messages</string>
     <string name="section_iam_triggers">Triggers</string>
+    <string name="section_iam_samples">Sample messages</string>
+    <string name="iam_samples_hint">Shown locally as test previews: no console needed, no triggers, nothing sent or counted. Listeners below still log every event.</string>
     <string name="section_iam_display">Display</string>
 
     <string name="action_request_permission">requestNotificationPermission()</string>
