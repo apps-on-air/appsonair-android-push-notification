@@ -195,7 +195,7 @@ object DummyInAppMessages {
         listOf(action("rate", "CUSTOM") { put("name", "rated"); put("data", JSONObject().put("screen", "demo")) })
     )
 
-    /** Three pages: NEXT_PAGE and GO_TO_PAGE actions move between them; each page view is reported. */
+    /** Three pages: swipe, or the NEXT_PAGE and GO_TO_PAGE actions, move between them; each page view is reported. */
     private fun carousel() = message(
         "demo-carousel", "MODAL",
         page(
@@ -227,6 +227,22 @@ object DummyInAppMessages {
                 if (p.page_id) return show(p.page_id);
                 if (p.next) show(order[Math.min(order.indexOf(current) + 1, order.length - 1)]);
               });
+              // Swipe left for the next page, right for the previous one. The SDK leaves
+              // horizontal swipes on a card to the page. A swipe fires the same actions as the
+              // buttons, so the app's click listener hears it and the SDK moves the page.
+              var sx = null, sy = 0;
+              document.addEventListener('touchstart', function (e) {
+                var t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+              }, { passive: true });
+              document.addEventListener('touchend', function (e) {
+                if (sx === null) return;
+                var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+                sx = null;
+                if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return; // a tap or a vertical move
+                var i = order.indexOf(current);
+                if (dx < 0 && i < order.length - 1) AppsOnAirIam.click('next');
+                if (dx > 0 && i > 0) AppsOnAirIam.click('back_' + order[i - 1]);
+              });
               show('p1', true);
             </script>
             """,
@@ -242,6 +258,8 @@ object DummyInAppMessages {
             action("close", "CLOSE"),
             action("next", "NEXT_PAGE") { put("close", false) },
             action("restart", "GO_TO_PAGE") { put("page_id", "p1"); put("close", false) },
+            action("back_p1", "GO_TO_PAGE") { put("page_id", "p1"); put("close", false) },
+            action("back_p2", "GO_TO_PAGE") { put("page_id", "p2"); put("close", false) },
             action("done", "CLOSE")
         )
     )
