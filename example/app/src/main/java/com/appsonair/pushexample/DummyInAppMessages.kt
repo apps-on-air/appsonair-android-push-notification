@@ -19,7 +19,8 @@ object DummyInAppMessages {
             Sample("Modal", modal()),
             Sample("Full screen", fullScreen()),
             Sample("Custom HTML (centred)", customHtml()),
-            Sample("Multi-page carousel", carousel())
+            Sample("Multi-page carousel", carousel()),
+            Sample("Long content (scrolls)", longContent())
         )
     }
 
@@ -134,26 +135,45 @@ object DummyInAppMessages {
         )
     )
 
-    /** Covers the screen; pads itself by the safe area the SDK sends. */
+    /**
+     * Covers the screen and pads itself by the safe area the SDK sends. The release notes are
+     * longer than the screen, so the page scrolls; the close button and the actions are
+     * `position:sticky`, so they stay on screen, clear of the status and navigation bars.
+     */
     private fun fullScreen() = message(
         "demo-full-screen", "FULL_SCREEN",
         page(
             """
-            <div id="root" class="full">
-              <button class="x" id="x" data-aoa-action="close" aria-label="Close">×</button>
-              <div class="hero">✨</div>
-              <h1>What's new in 2.0</h1>
-              <p>Dark mode, faster search and offline lists. Take a look at everything that changed.</p>
-              <div class="spacer"></div>
-              <button class="btn" data-aoa-action="read">Read the release notes</button>
-              <button class="btn ghost" data-aoa-action="close">Not now</button>
+            <div class="full">
+              <header id="top"><button class="x" data-aoa-action="close" aria-label="Close">×</button></header>
+              <main id="main">
+                <div class="hero">✨</div>
+                <h1>What's new in 2.0</h1>
+                <p>Dark mode, faster search and offline lists. Here is everything that changed.</p>
+                <ul id="notes"></ul>
+              </main>
+              <footer id="bottom">
+                <button class="btn" data-aoa-action="read">Read the release notes</button>
+                <button class="btn ghost" data-aoa-action="close">Not now</button>
+              </footer>
             </div>
             <script>
+              var notes = ['Dark mode across every screen', 'Search is up to 3x faster', 'Lists work offline',
+                'Pin favourite lists to the top', 'Share a list with a link', 'Reorder items by dragging',
+                'Due dates and reminders', 'Widgets for the home screen', 'Larger text that follows the system',
+                'Better TalkBack labels', 'Undo for deletes', 'Export lists as CSV', 'Faster start-up',
+                'Fewer battery wake-ups', 'Sync conflicts resolved for you', 'New onboarding',
+                'Tablet layout with two panes', 'Keyboard shortcuts', 'Smaller download', 'Many bug fixes'];
+              var ul = document.getElementById('notes');
+              notes.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; ul.appendChild(li); });
               function pad(s) {
-                var r = document.getElementById('root');
-                r.style.paddingTop = (s.top + 24) + 'px';
-                r.style.paddingBottom = (s.bottom + 20) + 'px';
-                document.getElementById('x').style.top = (s.top + 8) + 'px';
+                document.getElementById('top').style.paddingTop = s.top + 'px';
+                document.getElementById('bottom').style.paddingBottom = (s.bottom + 20) + 'px';
+                ['top', 'main', 'bottom'].forEach(function (id) {
+                  var e = document.getElementById(id);
+                  e.style.paddingLeft = (s.left + 24) + 'px';
+                  e.style.paddingRight = (s.right + 24) + 'px';
+                });
               }
               pad(AppsOnAirIam.init.safe_area);
               AppsOnAirIam.on('insets', function (p) { pad(p.safe_area); });
@@ -161,11 +181,17 @@ object DummyInAppMessages {
             """,
             css = """
                 html, body { height:100%; }
-                .full { position:relative; min-height:100%; display:flex; flex-direction:column; padding:24px; text-align:center;
-                        background:linear-gradient(180deg, rgba(91,76,240,.18), transparent 60%), var(--bg); }
-                .hero { font-size:72px; margin:48px 0 12px; }
+                .full { min-height:100%; display:flex; flex-direction:column; text-align:center;
+                        background:linear-gradient(180deg, rgba(91,76,240,.18), transparent 400px), var(--bg); }
+                header { position:sticky; top:0; z-index:1; height:auto; display:flex; justify-content:flex-end;
+                         background:var(--bg); }
+                header .x { position:static; margin:8px -12px 0 0; }
+                main { flex:1; }
+                .hero { font-size:72px; margin:16px 0 12px; }
                 h1 { font-size:26px; }
-                .spacer { flex:1; }
+                ul { text-align:left; margin:0; padding:0 0 12px 20px; }
+                li { font-size:15px; line-height:1.45; color:var(--muted); margin-bottom:10px; }
+                footer { position:sticky; bottom:0; background:var(--bg); padding-top:8px; border-top:1px solid var(--line); }
             """
         ),
         listOf(
@@ -193,6 +219,49 @@ object DummyInAppMessages {
             """
         ),
         listOf(action("rate", "CUSTOM") { put("name", "rated"); put("data", JSONObject().put("screen", "demo")) })
+    )
+
+    /**
+     * More content than fits: the card stops at its maximum height (85% of the screen for a modal)
+     * and the page scrolls inside it. The header and buttons are `position:sticky`, so they stay put
+     * while the terms scroll between them and the page still reports its full height.
+     */
+    private fun longContent() = message(
+        "demo-long-content", "MODAL",
+        page(
+            """
+            <header>
+              <h1>Terms of the summer offer</h1>
+              <button class="x" data-aoa-action="close" aria-label="Close">×</button>
+            </header>
+            <ol id="terms"></ol>
+            <footer>
+              <button class="btn" data-aoa-action="accept">I agree</button>
+              <button class="btn ghost" data-aoa-action="close">Not now</button>
+            </footer>
+            <script>
+              var terms = document.getElementById('terms');
+              for (var i = 1; i <= 30; i++) {
+                var li = document.createElement('li');
+                li.textContent = 'Term ' + i + ': the offer applies to orders placed between 1 June and 31 August, once per account.';
+                terms.appendChild(li);
+              }
+            </script>
+            """,
+            css = """
+                header { position:sticky; top:0; z-index:1; background:var(--bg); padding:20px 48px 12px 20px;
+                         border-bottom:1px solid var(--line); }
+                header h1 { margin:0; }
+                ol { margin:0; padding:12px 20px 12px 40px; }
+                li { font-size:15px; line-height:1.45; color:var(--muted); margin-bottom:10px; }
+                footer { position:sticky; bottom:0; background:var(--bg); padding:8px 20px 20px;
+                         border-top:1px solid var(--line); }
+            """
+        ),
+        listOf(
+            action("close", "CLOSE"),
+            action("accept", "CUSTOM") { put("name", "terms_accepted") }
+        )
     )
 
     /** Three pages: swipe, or the NEXT_PAGE and GO_TO_PAGE actions, move between them; each page view is reported. */
