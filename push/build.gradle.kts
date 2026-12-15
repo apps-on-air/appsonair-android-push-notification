@@ -48,6 +48,7 @@ android {
         // so the Push SDK cannot go below it. Drops Android 6.0.
         minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
     }
@@ -72,6 +73,8 @@ android {
     }
 
     testOptions {
+        // The device-test APK: current target, so no compatibility or notification prompt covers it.
+        targetSdk = 36
         unitTests {
             // Robolectric needs the merged manifest and resources to build its Application.
             isIncludeAndroidResources = true
@@ -126,6 +129,12 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
+
+    // Device tests: in-app messages shown by the real presenter in a real WebView.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
 
 // The release component only exists after the Android plugin has evaluated its variants,
