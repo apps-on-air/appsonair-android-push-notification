@@ -88,6 +88,34 @@ class IamContainerTest {
     }
 
     @Test
+    fun modal_resizesTheCard_whenTheOverlayChangesSize() {
+        // Found on a device: after rotation the card kept the old orientation's width, because it
+        // was sized before the overlay had its new size.
+        val a = activity()
+        val content = View(a)
+        val c = container(IamLayout.MODAL, content = content)
+        c.attach(a)
+        c.reveal(120)
+        idle()
+        val root = rootOf(content)
+        val d = a.resources.displayMetrics.density
+        val margins = (2 * IamContainer.MODAL_MARGIN_DP * d).toInt()
+        val maxW = (IamContainer.MODAL_MAX_WIDTH_DP * d).toInt()
+        // A parent whose width the test sets stands in for the rotating window.
+        val window = FrameLayout(a)
+        decor(a).removeView(root)
+        window.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        decor(a).addView(window, FrameLayout.LayoutParams(maxW * 2, 600))
+        idle()
+        assertEquals(maxW, cardOf(content).layoutParams.width) // wide: the card is at its widest
+
+        window.layoutParams = FrameLayout.LayoutParams(maxW / 2, 1200) // narrower than the card was
+        idle()
+        assertEquals(maxW / 2, root.width)
+        assertEquals(maxW / 2 - margins, cardOf(content).layoutParams.width)
+    }
+
+    @Test
     fun modal_onPlainActivity_firstBackdropTapCounts_pageKeepsTheBackKey() {
         // Found on a device: the root stayed focusable in touch mode after the page took focus,
         // so the first backdrop tap only moved focus and never closed the message.

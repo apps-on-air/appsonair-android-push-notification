@@ -493,6 +493,19 @@ internal class IamContainer(
             }
         }
 
+        // The card is sized from this view's size, which is still the old one when the
+        // configuration changes (rotation) or the overlay moves to a recreated Activity: size it
+        // again once the new size is laid out.
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (oldw == 0 && oldh == 0) return
+            post {
+                if (root !== this || dismissing) return@post
+                layoutCard()
+                if (revealed) listener.onEnvironmentChanged(environment())
+            }
+        }
+
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
             // The Activity went away under us (finish, recreate): the presenter moves us on resume.
