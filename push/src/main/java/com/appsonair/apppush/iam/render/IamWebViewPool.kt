@@ -14,11 +14,11 @@ import com.appsonair.apppush.LogLevel
  *
  * | Situation | Behaviour |
  * |---|---|
- * | Nothing eligible | No WebView is ever created |
- * | Something eligible, normal device | [warmUp] creates one when the main thread is idle, never in `initialize()` |
+ * | IAM off | No WebView is ever created |
+ * | IAM on, normal device | [warmUp] creates one when the main thread is idle, never in `initialize()` |
  * | Low-RAM device (`isLowRamDevice()` or < 4 GB) | No warm-up; [acquire] creates one when a message is about to show |
  * | Idle 5 min, `onTrimMemory(≥ RUNNING_LOW)`, app in background | The idle WebView is destroyed |
- * | After a message closes | Kept if more messages are queued, else destroyed ([release]) |
+ * | After a message closes | Kept for the next one; on a low-RAM device only if more are queued ([release]) |
  * | WebView missing or updating | IAM rendering is off for the rest of the process ([isUnavailable]) |
  *
  * Main thread only, except [warmUp], which may be called from any thread.
@@ -54,8 +54,8 @@ internal object IamWebViewPool : ComponentCallbacks2 {
     }
 
     /**
-     * A message is eligible: create the WebView ahead of time so the first display is fast. Does
-     * nothing on low-RAM devices, when one exists, or when WebView is unavailable.
+     * IAM is on: create the WebView ahead of time so the first display is fast. Does nothing on
+     * low-RAM devices, when one exists, or when WebView is unavailable.
      */
     fun warmUp() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -85,12 +85,16 @@ internal object IamWebViewPool : ComponentCallbacks2 {
     }
 
     /**
-     * The message using [webView] closed. Keep it for the next one when [moreQueued], else destroy
-     * it: a WebView renderer costs tens of MB (POC: ~36 MB on a Redmi 6).
+     * The message using [webView] closed. Keep it for the next one: a new WebView costs a renderer
+     * start, the main part of a message's time to show. On a low-RAM device, where a renderer's
+     * tens of MB matter more (POC: ~36 MB on a Redmi 6), only when [moreQueued]. The idle one is
+     * still dropped after 5 min, on memory trim and in the background.
      */
     fun release(webView: IamWebView, moreQueued: Boolean) {
         if (webView.isDestroyed) return
-        if (moreQueued && idle == null) {
+        val context = appContext
+        val keep = moreQueued || (context != null && !lowRamCheck(context))
+        if (keep && idle == null) {
             webView.reset()
             park(webView)
         } else {

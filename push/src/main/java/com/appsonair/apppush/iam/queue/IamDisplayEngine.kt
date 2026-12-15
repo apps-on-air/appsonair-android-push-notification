@@ -160,12 +160,10 @@ internal class IamDisplayEngine(
             appOpen = false
         )
         var recheck: Long? = null
-        var anyEligible = false
         var queued = 0
         for (m in messages) {
             if (m.id in skippedThisSession || m.id in queue || showing?.first?.id == m.id) continue
             if (eligibility.check(m, snapshot, clock) != null) continue
-            anyEligible = true
             if (!mayShowAgain(m)) continue
             val result = IamTriggerEvaluator.evaluate(m.delivery, context.copy(appOpen = m.id !in appOpenHandled))
             if (result.matched) {
@@ -175,11 +173,14 @@ internal class IamDisplayEngine(
                 result.recheckInMs?.let { recheck = minOf(recheck ?: Long.MAX_VALUE, it) }
             }
         }
-        if (anyEligible) warmUp()
         if (queued > 0) debug("$queued message(s) queued ($reason): ${queue.ids()}")
         recheck?.let { delay -> triggerTimer = schedule(delay, Runnable { triggerTimer = null; evaluate("timer") }) }
         armStartTimer(clock)
         pump()
+        // IAM is on: warm a WebView so the first message (a trigger, a test preview) doesn't wait
+        // for a renderer to start. Only when nothing is showing or about to: a message that shows
+        // takes its own, and a second one would cost another renderer.
+        if (snapshot.config.isIAMEnabled && showing == null && queue.isEmpty()) warmUp()
     }
 
     /** Re-trigger rule (§8.5): after showing in this process, only a changed trigger key brings it back. */

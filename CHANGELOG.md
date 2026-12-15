@@ -10,6 +10,9 @@
 - New `PushError.Code` values: `IAM_FETCH_FAILED`, `IAM_RENDER_TIMEOUT`, `IAM_RENDER_FAILED`,
   `IAM_ACTION_REJECTED`, `IAM_UNSUPPORTED_MESSAGE`.
 - New dependency: `androidx.webkit:webkit`.
+- In-app messages show faster: the WebView is kept after a message closes and reused for the
+  next one (on low-RAM devices only when more are queued), and it is warmed up whenever IAM is
+  on, not only when a message is eligible.
 
 ### Changed
 

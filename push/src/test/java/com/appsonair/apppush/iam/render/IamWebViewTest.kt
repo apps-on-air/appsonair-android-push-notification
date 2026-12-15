@@ -166,7 +166,17 @@ class IamWebViewTest {
     // MARK: - Pool
 
     @Test
-    fun pool_keepsTheWebViewOnlyWhenMoreAreQueued() {
+    fun pool_keepsTheWebViewForTheNextMessage_evenWithNothingQueued() {
+        // A new WebView costs a renderer start: the next message reuses this one.
+        val first = IamWebViewPool.acquire()!!
+        IamWebViewPool.release(first, moreQueued = false)
+        assertFalse(first.isDestroyed)
+        assertSame(first, IamWebViewPool.acquire())
+    }
+
+    @Test
+    fun pool_onLowRam_keepsTheWebViewOnlyWhenMoreAreQueued() {
+        IamWebViewPool.lowRamCheck = { true }
         val first = IamWebViewPool.acquire()!!
         IamWebViewPool.release(first, moreQueued = true)
         assertSame(first, IamWebViewPool.acquire())
@@ -250,7 +260,8 @@ class IamWebViewTest {
         assertNotNull(renderer.timeToVisibleMs)
 
         renderer.dismiss(moreQueued = false)
-        assertTrue(web.isDestroyed)
+        assertFalse("kept for the next message", web.isDestroyed)
+        assertSame(web, IamWebViewPool.acquire())
     }
 
     @Test

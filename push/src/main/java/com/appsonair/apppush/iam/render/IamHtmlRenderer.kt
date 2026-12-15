@@ -85,8 +85,8 @@ internal class IamHtmlRenderer(
     fun notifyClosing() = webView?.send(BridgeProtocol.visibility(false))
 
     /**
-     * The message is closing. The page is ignored from now on; the WebView is kept for the next
-     * message when [moreQueued], else destroyed.
+     * The message is closing. The page is ignored from now on; the WebView goes back to the pool
+     * for the next message ([IamWebViewPool.release] decides, [moreQueued] counts on low-RAM devices).
      */
     fun dismiss(moreQueued: Boolean) {
         session?.end()

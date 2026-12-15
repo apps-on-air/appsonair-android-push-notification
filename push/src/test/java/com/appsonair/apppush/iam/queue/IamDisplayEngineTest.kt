@@ -153,6 +153,38 @@ class IamDisplayEngineTest {
     }
 
     @Test
+    fun warmUp_followsTheIamSwitch_notEligibility() {
+        var warmUps = 0
+        fun build() = IamDisplayEngine(
+            triggers = triggers,
+            state = state,
+            eligibility = IamDeviceEligibility(state, consent = { true }),
+            displayFactory = { m, l, _ -> FakeDisplay(m, l).also { displays[m.id] = it } },
+            resumedActivity = { activity },
+            schedule = { delay, task -> Task(now + delay, task).also { tasks += it }.let { t -> Cancellable { t.cancelled = true } } },
+            uptime = { now },
+            wallClock = { wallBase + now },
+            warmUp = { warmUps++ }
+        )
+
+        // IAM on with nothing eligible: still warm, so a test preview or a later message is fast.
+        engine = build()
+        engine.onSessionStarted()
+        load()
+        assertEquals(1, warmUps)
+        load(msg("a"))
+        assertEquals("show:a", log.last())
+        assertEquals("not while a message shows", 1, warmUps)
+
+        // IAM off: never.
+        warmUps = 0
+        engine = build()
+        engine.onSessionStarted()
+        load(msg("t", triggers = custom("k", 1)), snap = snapshot(enabled = false))
+        assertEquals(0, warmUps)
+    }
+
+    @Test
     fun nothingShows_whenIamIsOff_filesAreStale_orAudienceNeedsSegments() {
         engine.onSessionStarted()
         load(msg("a"), snap = snapshot(enabled = false))
