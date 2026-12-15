@@ -12,7 +12,8 @@
 - New dependency: `androidx.webkit:webkit`.
 - In-app messages show faster: the WebView is kept after a message closes and reused for the
   next one (on low-RAM devices only when more are queued), and it is warmed up whenever IAM is
-  on, not only when a message is eligible.
+  on, not only when a message is eligible. An app that adds an in-app lifecycle or click
+  listener gets the warm WebView too, even before the backend turns IAM on.
 
 ### Changed
 

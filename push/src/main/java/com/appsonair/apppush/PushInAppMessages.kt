@@ -41,13 +41,19 @@ object PushInAppMessages {
     fun clearTriggers() = IamRuntime.triggers.clear()
 
     @JvmStatic
-    fun addLifecycleListener(listener: IInAppMessageLifecycleListener) { IamRuntime.lifecycleListeners.addIfAbsent(listener) }
+    fun addLifecycleListener(listener: IInAppMessageLifecycleListener) {
+        IamRuntime.lifecycleListeners.addIfAbsent(listener)
+        IamRuntime.warmUpForListeners()
+    }
 
     @JvmStatic
     fun removeLifecycleListener(listener: IInAppMessageLifecycleListener) { IamRuntime.lifecycleListeners.remove(listener) }
 
     @JvmStatic
-    fun addClickListener(listener: IInAppMessageClickListener) { IamRuntime.clickListeners.addIfAbsent(listener) }
+    fun addClickListener(listener: IInAppMessageClickListener) {
+        IamRuntime.clickListeners.addIfAbsent(listener)
+        IamRuntime.warmUpForListeners()
+    }
 
     @JvmStatic
     fun removeClickListener(listener: IInAppMessageClickListener) { IamRuntime.clickListeners.remove(listener) }

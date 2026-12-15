@@ -138,6 +138,18 @@ internal object IamRuntime : PushInternalListener {
         eventQueue.flush()
         // The process may already be in the foreground (late initialize()).
         if (AppPushService.resumedActivity != null) onMain { e.onSessionStarted() }
+        warmUpForListeners() // listeners added before initialize()
+    }
+
+    /**
+     * An app with in-app listeners uses in-app messages: warm a WebView even before the backend
+     * turns IAM on (or when it never sends the config), so its first message, a test preview
+     * included, doesn't wait for a renderer to start. Only once initialized; the pool decides the
+     * rest (never on low-RAM devices). Any thread.
+     */
+    fun warmUpForListeners() {
+        if (engine == null || (lifecycleListeners.isEmpty() && clickListeners.isEmpty())) return
+        IamWebViewPool.warmUp()
     }
 
     /**
