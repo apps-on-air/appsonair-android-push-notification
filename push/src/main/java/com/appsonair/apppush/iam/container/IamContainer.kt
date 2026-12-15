@@ -156,7 +156,10 @@ internal class IamContainer(
         if (isBlocking) hideHostFromA11y()
         registerBack()
         val enterMs = animateIn(c)
-        if (isBlocking) content.requestFocus()
+        // The page holds focus (and the BACK key) from here. The root must then stop being
+        // focusable in touch mode: otherwise the first tap on the backdrop only moves focus back
+        // to it and never counts as a tap outside (plain-Activity hosts, e.g. Flutter).
+        if (isBlocking && content.requestFocus()) r.isFocusableInTouchMode = false
         // Auto-dismiss starts when the in-animation ends.
         if (enterMs > 0) handler.postDelayed(enteredTask, enterMs) else enteredTask.run()
     }

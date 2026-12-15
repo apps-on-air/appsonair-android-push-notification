@@ -88,6 +88,23 @@ class IamContainerTest {
     }
 
     @Test
+    fun modal_onPlainActivity_firstBackdropTapCounts_pageKeepsTheBackKey() {
+        // Found on a device: the root stayed focusable in touch mode after the page took focus,
+        // so the first backdrop tap only moved focus and never closed the message.
+        val a = activity()
+        val content = View(a).apply { isFocusableInTouchMode = true }
+        val c = container(IamLayout.MODAL, content = content)
+        c.attach(a)
+        c.reveal(120)
+        val root = rootOf(content)
+        assertTrue(content.isFocused)
+        assertFalse(root.isFocusableInTouchMode)
+
+        content.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        assertEquals(listOf(IamDismissReason.BACK_BUTTON), requests)
+    }
+
+    @Test
     fun modalNotDismissible_ignoresBackdropAndBack() {
         val a = activity()
         val content = View(a)
