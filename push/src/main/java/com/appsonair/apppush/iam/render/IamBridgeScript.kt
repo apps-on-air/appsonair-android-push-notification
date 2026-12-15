@@ -40,9 +40,16 @@ internal object IamBridgeScript {
       nativeBridge.postMessage(JSON.stringify({ v: 1, id: 'j-' + (++seq), type: type, ts: Date.now(), payload: payload || {} }));
     } catch (e) {}
   }
+  // Content height, not scrollHeight: the WebView is laid out at the card's maximum size, and
+  // scrollHeight is never smaller than the viewport, so the card would never shrink to fit.
   function docHeight() {
-    var d = document.documentElement, b = document.body;
-    return Math.ceil(Math.max(d ? d.scrollHeight : 0, b ? b.scrollHeight : 0, d ? d.getBoundingClientRect().height : 0));
+    var d = document.documentElement, b = document.body, h = d ? d.getBoundingClientRect().height : 0;
+    if (b) {
+      var cs = window.getComputedStyle ? getComputedStyle(b) : null;
+      var margins = cs ? (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0) : 0;
+      h = Math.max(h, b.getBoundingClientRect().height + margins);
+    }
+    return Math.ceil(h);
   }
   function emit(type, payload) {
     var list = handlers[type];
