@@ -70,7 +70,7 @@ internal class IamPresenter(
         executor = IamActionExecutor(message, this, fx, clock)
 
         // Size the page for the card it will sit in before it starts laying out.
-        val probe = IamRenderEnvironment.from(activity)
+        val probe = IamContainer.withSafeArea(IamRenderEnvironment.from(activity), activity, message.position)
         val webView = renderer.render(message.html, probe, language, message.position.name, message.isPreview)
             ?: return false // onRenderFailed already ended the display
         val c = IamContainer(message.position, message.style, webView.view, ContainerRelay(), clock)
@@ -116,6 +116,9 @@ internal class IamPresenter(
             if (state != State.RENDERING) return
             state = State.SHOWN
             listener.onWillDisplay(this@IamPresenter.message)
+            // The page is loaded now, so this reaches it: insets that came while it loaded were
+            // sent before it could listen (full screen safe area).
+            container?.let { renderer.updateInsets(it.environment()) }
             container?.reveal(message.height)
             container?.setForeground(foreground)
             listener.onDisplayed(this@IamPresenter.message, renderer.timeToVisibleMs)

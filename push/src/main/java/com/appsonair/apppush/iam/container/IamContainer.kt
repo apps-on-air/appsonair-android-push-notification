@@ -126,9 +126,7 @@ internal class IamContainer(
         r.isClickable = false // touches pass through until revealed
 
         ViewCompat.setOnApplyWindowInsetsListener(r) { _, windowInsets ->
-            val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
-            val next = Insets(bars.left, bars.top, bars.right, max(bars.bottom, ime.bottom))
+            val next = insetsOf(windowInsets)
             if (next != insets) {
                 insets = next
                 layoutCard()
@@ -266,6 +264,13 @@ internal class IamContainer(
         (r.parent as? ViewGroup)?.removeView(r)
         decor.addView(r, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         r.bringToFront()
+        // Take the window's current insets now: they reach a newly added view only on the next
+        // layout pass, and the page's safe area must be right before it loads (full screen).
+        ViewCompat.getRootWindowInsets(decor)?.let(::insetsOf)?.takeIf { it != insets }?.let { next ->
+            insets = next
+            if (card != null) layoutCard()
+            if (revealed) listener.onEnvironmentChanged(environment())
+        }
         // The new window may not have dispatched insets to us yet: ask for them.
         ViewCompat.requestApplyInsets(r)
     }
@@ -567,6 +572,13 @@ internal class IamContainer(
 
     private data class Insets(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
 
+    /** System bars and cutout; the keyboard counts at the bottom where it is taller. */
+    private fun insetsOf(windowInsets: WindowInsetsCompat): Insets {
+        val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+        return Insets(bars.left, bars.top, bars.right, max(bars.bottom, ime.bottom))
+    }
+
     private fun density(ctx: Context) = ctx.resources.displayMetrics.density
 
     private fun rootWidth(ctx: Context): Int =
@@ -591,6 +603,22 @@ internal class IamContainer(
         const val MODAL_MAX_HEIGHT_FRACTION = 0.85f
         const val SWIPE_FRACTION = 0.3f
         val DEFAULT_DIM = Color.argb(0x80, 0, 0, 0)
+
+        /**
+         * [env] with the safe area a FULL_SCREEN page must pad by, read from [activity]'s window
+         * now: what `init` carries, so the page lays out right from the first paint. Other
+         * layouts sit inside the safe area already and get zeros.
+         */
+        fun withSafeArea(env: IamRenderEnvironment, activity: Activity, layout: IamLayout): IamRenderEnvironment {
+            if (layout != IamLayout.FULL_SCREEN) return env
+            val wi = activity.window?.decorView?.let(ViewCompat::getRootWindowInsets) ?: return env
+            val bars = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val d = activity.resources.displayMetrics.density
+            return env.copy(
+                safeTopDp = (bars.top / d).roundToInt(), safeRightDp = (bars.right / d).roundToInt(),
+                safeBottomDp = (bars.bottom / d).roundToInt(), safeLeftDp = (bars.left / d).roundToInt()
+            )
+        }
     }
 }
 
