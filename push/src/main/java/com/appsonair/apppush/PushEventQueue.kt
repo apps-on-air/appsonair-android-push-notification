@@ -149,6 +149,9 @@ internal object PushEventQueue {
             if (event.type != PushEventType.DELIVERED) {
                 put(StringConst.EventActionIdKey, event.actionId ?: JSONObject.NULL)
             }
+            // When it happened, not when it was flushed — the backend takes epoch seconds.
+            put(StringConst.EventTimestampKey, event.timestamp / 1000)
+            if (event.deviceId.isNotBlank()) put(StringConst.EventDeviceIdKey, event.deviceId)
         }
 
         AppPushService.log(

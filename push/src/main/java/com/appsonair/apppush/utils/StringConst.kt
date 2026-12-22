@@ -58,6 +58,9 @@ internal class StringConst {
         const val EventNotificationIdKey = "notification_id"
         const val EventSendIdKey = "send_id"
         const val EventActionIdKey = "action_id"
+        // Epoch seconds of when the event happened; omitted = backend receive time.
+        const val EventTimestampKey = "timestamp"
+        const val EventDeviceIdKey = "device_id"
 
         const val Sessions = "sessions"
 
