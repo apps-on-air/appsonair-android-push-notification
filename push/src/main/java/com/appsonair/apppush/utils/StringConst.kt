@@ -27,6 +27,9 @@ internal class StringConst {
 
         const val OptedInKey = "opted_in"
 
+        // GET subscriptions/{id}/opted-in answers in camelCase; OptedInKey is the legacy fallback.
+        const val OptedInCamelKey = "optedIn"
+
         const val Language = "language"
 
         const val LanguageKey = "language"

@@ -398,7 +398,15 @@ internal object PushSubscriptionService {
         PushApiService.get("${StringConst.Subscriptions}/$subscriptionId/${StringConst.OptedIn}") { result ->
             when (result) {
                 is PushApiService.Result.Success -> {
-                    val optedIn = result.body.optBoolean(StringConst.OptedInKey, localOptedIn)
+                    // camelCase per the contract; snake_case kept as a fallback.
+                    val body = result.body
+                    val optedIn = when {
+                        body.has(StringConst.OptedInCamelKey) ->
+                            body.optBoolean(StringConst.OptedInCamelKey, localOptedIn)
+                        body.has(StringConst.OptedInKey) ->
+                            body.optBoolean(StringConst.OptedInKey, localOptedIn)
+                        else -> localOptedIn
+                    }
                     PushUser.PushSubscription.replaceOptedIn(optedIn)
                     AppPushService.log("Opted-in fetched: $optedIn.", LogLevel.INFO)
                     postToMain(optedIn, onResult)
