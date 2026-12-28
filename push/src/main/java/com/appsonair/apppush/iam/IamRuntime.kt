@@ -110,7 +110,7 @@ internal object IamRuntime : PushInternalListener {
             uptime = { SystemClock.uptimeMillis() },
             wallClock = { System.currentTimeMillis() },
             startCheck = startCheck?.let { check -> { snapshot, done -> check.run(snapshot, done) } },
-            requestMessagesRefresh = { IamController.refreshMessages("newer file at start_at") },
+            requestMessagesRefresh = { reason -> IamController.refreshMessages(reason) },
             warmUp = { IamWebViewPool.warmUp() },
             events = IamPublicEvents(
                 lifecycle = { lifecycleListeners },

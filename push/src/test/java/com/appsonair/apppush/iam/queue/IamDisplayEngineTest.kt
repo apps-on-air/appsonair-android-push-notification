@@ -79,6 +79,8 @@ class IamDisplayEngineTest {
     private lateinit var engine: IamDisplayEngine
     private var startCheckDecision: IamStartCheck.Decision? = IamStartCheck.Decision.SHOW
     private var refreshRequested = 0
+    private var pendingCheck: ((IamStartCheck.Decision) -> Unit)? = null
+    private val hourOld get() = snapshot(fetchedAt = wallBase + now - 3_600_000)
 
     @Before
     fun setUp() {
@@ -94,7 +96,7 @@ class IamDisplayEngineTest {
             schedule = { delay, task -> Task(now + delay, task).also { tasks += it }.let { t -> Cancellable { t.cancelled = true } } },
             uptime = { now },
             wallClock = { wallBase + now },
-            startCheck = { _, done -> startCheckDecision?.let(done) },
+            startCheck = { _, done -> startCheckDecision?.let(done) ?: run { pendingCheck = done } },
             requestMessagesRefresh = { refreshRequested++ },
             jitterMs = { 1_000 }
         )
@@ -319,6 +321,94 @@ class IamDisplayEngineTest {
     }
 
     @Test
+    fun aMessageOnScreen_closesWithExpired_whenANewerFileDropsIt_andTheQueueMovesOn() {
+        engine.onSessionStarted()
+        load(msg("a", priority = 2), msg("b"))
+        displays.getValue("a").rendered()
+        // Paused in the console: the newer file has only "b".
+        load(msg("b"))
+        assertEquals("dismiss:a:EXPIRED", log.last())
+        assertNull(engine.showingId)
+        advance(500)
+        assertEquals("show:b", log.last())
+    }
+
+    @Test
+    fun aMessageOnScreen_stays_whenStillInTheFile_editedThere_orTheFileIsMissing() {
+        engine.onSessionStarted()
+        load(msg("a"))
+        displays.getValue("a").rendered()
+        load(msg("a", priority = 9)) // edited, still published
+        engine.onSnapshot(snapshot().copy(messages = null), emptyList()) // no file says nothing
+        assertEquals(listOf("show:a"), log)
+        assertEquals("a", engine.showingId)
+    }
+
+    @Test
+    fun aPreviewOnScreen_isNotClosed_byANewerFile() {
+        engine.onSessionStarted()
+        engine.showPreview(msg("p"))
+        displays.getValue("p").rendered()
+        load(msg("b"))
+        assertTrue(log.none { it.startsWith("dismiss:p") })
+        assertEquals("p", engine.showingId)
+    }
+
+    @Test
+    fun appOpen_withAnOldSavedFile_showsNothingUntilTheCdnConfirmsIt() {
+        startCheckDecision = null
+        load(msg("a"), snap = hourOld) // the saved file loads before the session starts, as in the app
+        engine.onSessionStarted()
+        assertTrue(log.isEmpty())
+        assertTrue(pendingCheck != null)
+        pendingCheck!!(IamStartCheck.Decision.SHOW)
+        advance(0)
+        assertEquals(listOf("show:a"), log)
+    }
+
+    @Test
+    fun appOpen_newerFileOnTheCdn_aPausedMessageNeverShows() {
+        startCheckDecision = IamStartCheck.Decision.REFRESH
+        load(msg("paused"), snap = hourOld)
+        engine.onSessionStarted()
+        advance(0)
+        assertEquals(1, refreshRequested)
+        assertTrue(log.isEmpty())
+        load(msg("new")) // the fresh download no longer has "paused"
+        advance(IamDisplayEngine.FRESH_HOLD_MAX_MS)
+        assertEquals(listOf("show:new"), log)
+    }
+
+    @Test
+    fun appOpen_checkNeverAnswers_showsFromTheSavedFileAfterTheLimit() {
+        startCheckDecision = null
+        engine.onSessionStarted()
+        load(msg("a"), snap = hourOld)
+        advance(IamDisplayEngine.FRESH_HOLD_MAX_MS - 1)
+        assertTrue(log.isEmpty())
+        advance(1)
+        assertEquals(listOf("show:a"), log)
+    }
+
+    @Test
+    fun appOpen_fileFetchedMomentsAgo_showsAtOnce_withoutACheck() {
+        startCheckDecision = null
+        engine.onSessionStarted()
+        load(msg("a"))
+        assertEquals(listOf("show:a"), log)
+        assertNull(pendingCheck)
+    }
+
+    @Test
+    fun appOpen_holdDoesNotDelayAPreview() {
+        startCheckDecision = null
+        load(msg("a"), snap = hourOld)
+        engine.onSessionStarted()
+        engine.showPreview(msg("p"))
+        assertEquals(listOf("show:p"), log)
+    }
+
+    @Test
     fun displayCounters_arePerInstall_andSurviveARestart() {
         engine.onSessionStarted()
         load(msg("a", redisplay = IamRedisplay(IamRedisplayMode.LIMITED, limit = 2, delaySeconds = 0)))
@@ -363,5 +453,19 @@ class IamDisplayEngineTest {
         load(msg("a", priority = 100))
         engine.showPreview(msg("p"))
         assertEquals(listOf("show:p"), log)
+    }
+
+    @Test
+    fun appOpen_newerFileOnTheCdn_anEditedMessageStillShows_once() {
+        startCheckDecision = IamStartCheck.Decision.REFRESH
+        load(msg("a"), snap = hourOld)
+        engine.onSessionStarted()
+        advance(0)
+        load(msg("a", priority = 5)) // edited since the last download
+        assertEquals(listOf("show:a"), log)
+        showAndClose("a")
+        load(msg("a", priority = 6)) // edited again after showing: still once per Session
+        advance(10_000)
+        assertEquals(1, log.count { it == "show:a" })
     }
 }

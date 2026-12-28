@@ -34,6 +34,9 @@ internal typealias IamDisplayFactory =
  * - One timer for the soonest `SESSION_TIME` / `MIN_TIME_SINCE` condition that could become true,
  *   and one for the soonest `start_at`; both paused in the background.
  * - `start_at` timer: 0–3 s jitter, then [IamStartCheck] with a 2 s limit (M20).
+ * - App open: when the saved messages file is older than [FRESH_FILE_MS], the queue is held
+ *   until [IamStartCheck] confirms it (or a newer file is downloaded), at most [FRESH_HOLD_MAX_MS].
+ *   So a message paused in the console does not flash up from the saved copy. Previews skip it.
  * - Queue: one message at a time, 500 ms gap, held while [paused] or a message shows. The head is
  *   re-checked just before it shows. No resumed Activity: held until one resumes; after 10 s it
  *   goes behind messages queued since. A render failure requeues once, then skips for the Session.
@@ -48,7 +51,7 @@ internal class IamDisplayEngine(
     private val uptime: () -> Long,
     private val wallClock: () -> Long,
     private val startCheck: ((IamSnapshot, (IamStartCheck.Decision) -> Unit) -> Unit)? = null,
-    private val requestMessagesRefresh: () -> Unit = {},
+    private val requestMessagesRefresh: (reason: String) -> Unit = {},
     private val jitterMs: () -> Long = { (Math.random() * MAX_START_JITTER_MS).toLong() },
     private val warmUp: () -> Unit = {},
     /** A8: lifecycle, click and error events go out from here. */
@@ -86,6 +89,12 @@ internal class IamDisplayEngine(
     private var pumpTimer: Cancellable? = null
     private var activityWait: Cancellable? = null
 
+    // App-open hold: nothing but previews shows until the saved messages file is known current.
+    private var holdForFreshFile = false
+    private var holdStartedWallMs = 0L
+    private var holdCheckStarted = false
+    private var holdTimeout: Cancellable? = null
+
     // MARK: - Inputs
 
     fun onSessionStarted() {
@@ -96,6 +105,7 @@ internal class IamDisplayEngine(
         appOpenHandled.clear()
         shownThisSession.clear()
         skippedThisSession.clear()
+        beginFreshnessHold()
         evaluate("session start")
     }
 
@@ -124,7 +134,24 @@ internal class IamDisplayEngine(
         if (!next.config.isIAMEnabled) return stopAll(IamDismissReason.SYSTEM, "IAM turned off")
         // Queued messages that are no longer published, or changed, go.
         val byId = parsed.associateBy { it.id }
-        queue.retain { it.message.isPreview || byId[it.message.id] == it.message }
+        // They never showed, so a changed app-open message may queue again from the new file.
+        queue.retain { entry ->
+            (entry.message.isPreview || byId[entry.message.id] == entry.message)
+                .also { kept -> if (!kept) appOpenHandled -= entry.message.id }
+        }
+        if (holdForFreshFile) {
+            val file = next.messages
+            if (file != null && file.meta.fetchedAtMs >= holdStartedWallMs) endFreshnessHold("messages file is current")
+            else runFreshnessCheck()
+        }
+        // A message on screen that a newer file no longer has was paused, ended or deleted: close it.
+        // Edited ones stay up. No messages file at all says nothing, and previews aren't in any file.
+        if (next.messages != null) {
+            showing?.takeIf { (m, _) -> !m.isPreview && m.id !in byId }?.let { (m, display) ->
+                debug("${m.id} is no longer in the messages file — closing it (EXPIRED).")
+                display.dismiss(IamDismissReason.EXPIRED)
+            }
+        }
         evaluate("new files")
     }
 
@@ -219,11 +246,57 @@ internal class IamDisplayEngine(
                     when (decision) {
                         IamStartCheck.Decision.SHOW -> evaluate("start_at reached")
                         // The new file decides: onSnapshot evaluates again.
-                        IamStartCheck.Decision.REFRESH -> requestMessagesRefresh()
+                        IamStartCheck.Decision.REFRESH -> requestMessagesRefresh("newer file at start_at")
                     }
                 })
             }
         })
+    }
+
+    // MARK: - App-open freshness hold
+
+    private fun beginFreshnessHold() {
+        if (startCheck == null) return
+        holdForFreshFile = true
+        holdCheckStarted = false
+        holdStartedWallMs = wallClock()
+        holdTimeout?.cancel()
+        holdTimeout = schedule(FRESH_HOLD_MAX_MS, Runnable {
+            holdTimeout = null
+            endFreshnessHold("CDN check took too long — showing from the saved file")
+        })
+        runFreshnessCheck()
+    }
+
+    /** One HEAD per hold, once the saved file is loaded. A file fetched moments ago needs none. */
+    private fun runFreshnessCheck() {
+        val check = startCheck ?: return
+        if (!holdForFreshFile || holdCheckStarted) return
+        val file = snapshot.messages ?: return
+        if (wallClock() - file.meta.fetchedAtMs < FRESH_FILE_MS) return endFreshnessHold(null)
+        holdCheckStarted = true
+        debug("checking the saved messages file on the CDN before showing anything.")
+        check(snapshot) { decision ->
+            schedule(0, Runnable {
+                if (!holdForFreshFile) return@Runnable
+                when (decision) {
+                    IamStartCheck.Decision.SHOW -> endFreshnessHold("saved messages file is current")
+                    // The download decides: onSnapshot ends the hold.
+                    IamStartCheck.Decision.REFRESH -> {
+                        debug("a newer messages file is on the CDN — downloading it before showing.")
+                        requestMessagesRefresh("newer file at app open")
+                    }
+                }
+            })
+        }
+    }
+
+    private fun endFreshnessHold(why: String?) {
+        if (!holdForFreshFile) return
+        holdForFreshFile = false
+        holdTimeout?.cancel(); holdTimeout = null
+        why?.let { debug(it) }
+        pump()
     }
 
     private fun cancelTimers() {
@@ -237,6 +310,7 @@ internal class IamDisplayEngine(
         if (showing != null || queue.isEmpty()) return
         val head = queue.peek() ?: return
         if (paused && !head.message.isPreview) return
+        if (holdForFreshFile && !head.message.isPreview) return
         val gapLeft = lastDismissAt?.let { it + GAP_MS - uptime() } ?: 0
         if (gapLeft > 0) {
             if (pumpTimer == null) pumpTimer = schedule(gapLeft, Runnable { pumpTimer = null; pump() })
@@ -329,6 +403,10 @@ internal class IamDisplayEngine(
         const val ACTIVITY_WAIT_MS = 10_000L
         const val MAX_START_JITTER_MS = 3_000L
         const val START_CHECK_TIMEOUT_MS = 2_000L
+        /** A saved messages file younger than this is trusted at app open without a check. */
+        const val FRESH_FILE_MS = 30_000L
+        /** Longest the app-open hold waits (check + a download) before showing from the saved file. */
+        const val FRESH_HOLD_MAX_MS = 4_000L
         const val MAX_RENDER_ATTEMPTS = 2
         /** Long timers are re-armed on every evaluation anyway. */
         const val MAX_TIMER_MS = 6 * 60 * 60 * 1000L
