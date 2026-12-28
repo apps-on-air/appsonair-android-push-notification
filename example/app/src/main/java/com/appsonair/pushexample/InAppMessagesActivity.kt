@@ -67,7 +67,7 @@ class InAppMessagesActivity : Activity() {
     }
 
     private fun wire() = with(binding) {
-        DummyInAppMessages.all.forEach { sample ->
+        (DummyInAppMessages.all + DummyInAppMessages.pushPermission(this@InAppMessagesActivity)).forEach { sample ->
             sampleButtons.addView(Button(this@InAppMessagesActivity).apply {
                 text = sample.label
                 isAllCaps = false

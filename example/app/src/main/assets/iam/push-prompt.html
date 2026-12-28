@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<!--
+  In-app message: ask for notification permission. Publish as custom HTML, position FULL.
+  The "Turn on notifications" button declares its own action (data-aoa-type), so the publish page sends
+    [{ "id": "push", "type": "PUSH_PROMPT" }]
+  with no Actions JSON needed. The SDK shows Android's dialog, or opens the app's notification
+  settings when Android no longer offers it. If notifications are already on, the tap only closes this.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Turn on notifications</title>
+<style>
+  /* Light by default. The SDK sets data-aoa-theme="light|dark" on <html> from the app's theme;
+     in a plain browser preview the device setting is used instead. */
+  :root {
+    color-scheme: light;
+    --bg: #ffffff; --text: #0c1748; --soft: #4a5480;
+    --button: #2342e8; --button-hover: #1830b8; --button-text: #ffffff;
+    --quiet: #e6eaff; --focus: #e08a00;
+    --sky: #e9edfb; --card: #ffffff; --line: #cfd7f8; --edge: #0c1748;
+  }
+  :root[data-aoa-theme="dark"], :root.dark {
+    color-scheme: dark;
+    --bg: #0b1030; --text: #f2f4ff; --soft: #b0b9e0;
+    --button: #3d59f5; --button-hover: #2f4ae0;
+    --quiet: #1f2957; --focus: #fff3b8;
+    --sky: #18204a; --card: #2c3768; --line: #4b588f; --edge: #0b1030;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); }
+  body {
+    display: flex; flex-direction: column; overflow: hidden;
+    font: 17px/1.5 "Avenir Next", Avenir, "Segoe UI", Roboto, sans-serif; color: var(--text);
+  }
+
+  .art { flex: 1 1 0; min-height: 120px; background: var(--sky); overflow: hidden; padding-top: var(--aoa-safe-top, 0px); }
+  .art svg { display: block; width: 100%; height: 100%; }
+  .card { animation: arrive .5s cubic-bezier(.2, .8, .3, 1) backwards; }
+  .card.one { animation-delay: .35s; } .card.two { animation-delay: .5s; }
+  .bell { transform-origin: 200px 88px; animation: ring .9s .1s ease-in-out; }
+  @keyframes arrive { from { transform: translateY(60px); opacity: 0; } }
+  @keyframes ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-11deg); } 60% { transform: rotate(7deg); } 80% { transform: rotate(-4deg); } }
+
+  /* The SDK passes the safe area as --aoa-safe-*; env() covers a browser preview. */
+  .panel {
+    flex: 0 1 auto; overflow-y: auto;
+    padding: 28px max(28px, calc(50% - 230px)) calc(20px + var(--aoa-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+  h1 { margin: 0 0 10px; font-size: 38px; font-weight: 800; line-height: 1.08; letter-spacing: -.03em; text-wrap: balance; }
+  p { margin: 0 0 8px; color: var(--soft); }
+  .actions { margin-top: 24px; }
+  button {
+    display: block; width: 100%; min-height: 56px; padding: 14px 20px; border: 0; border-radius: 18px;
+    font: inherit; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .main { background: var(--button); color: var(--button-text); }
+  .later { min-height: 48px; margin-top: 8px; padding: 10px 20px; background: transparent; color: var(--text); }
+  @media (hover: hover) { .main:hover { background: var(--button-hover); } .later:hover { background: var(--quiet); } }
+  button:active { transform: scale(.98); }
+  button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  @media (max-height: 640px), (max-width: 350px) {
+    body { font-size: 16px; } h1 { font-size: 30px; }
+    .panel { padding-top: 20px; } .actions { margin-top: 16px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    body { flex-direction: row; }
+    .panel {
+      flex: 0 0 52%; align-self: center; max-height: 100%;
+      padding: calc(16px + var(--aoa-safe-top, 0px)) calc(28px + var(--aoa-safe-right, 0px)) calc(16px + var(--aoa-safe-bottom, 0px)) 32px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) { .card, .bell { animation: none; } }
+</style>
+</head>
+<body>
+  <div class="art" aria-hidden="true">
+    <svg viewBox="50 50 300 280" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#ffd6ec"/><stop offset=".25" stop-color="#fff3b8"/><stop offset=".5" stop-color="#b9f7dc"/><stop offset=".75" stop-color="#a9dcff"/><stop offset="1" stop-color="#d9c7ff"/>
+        </linearGradient>
+      </defs>
+      <g class="bell" stroke="var(--edge)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M184 176a16 16 0 0032 0z" fill="var(--edge)"/>
+        <path d="M200 88c-26 0-40 20-40 44 0 24-8 32-16 44h112c-8-12-16-20-16-44 0-24-14-44-40-44z" fill="url(#foil)"/>
+        <path d="M200 88V78" fill="none"/>
+      </g>
+      <g class="card one">
+        <rect x="80" y="212" width="240" height="46" rx="14" fill="var(--card)"/>
+        <circle cx="104" cy="235" r="11" fill="var(--button)"/>
+        <path d="M126 229h96M126 242h160" stroke="var(--line)" stroke-width="6" stroke-linecap="round"/>
+      </g>
+      <g class="card two">
+        <rect x="80" y="266" width="240" height="46" rx="14" fill="var(--card)"/>
+        <circle cx="104" cy="289" r="11" fill="url(#foil)"/>
+        <path d="M126 283h70M126 296h136" stroke="var(--line)" stroke-width="6" stroke-linecap="round"/>
+      </g>
+    </svg>
+  </div>
+
+  <main class="panel" role="dialog" aria-labelledby="title" aria-describedby="reason">
+    <h1 id="title">Don’t miss what matters</h1>
+    <p id="reason">Turn on notifications to hear about updates and offers as they happen.</p>
+    <p>You can change this any time in Settings.</p>
+    <div class="actions">
+      <!-- The SDK sends a tap on data-aoa-action itself. data-aoa-type tells the publish page
+           which action to create for "push"; the SDK ignores it. -->
+      <button class="main" id="allow" type="button" data-aoa-action="push"
+              data-aoa-type="PUSH_PROMPT">Turn on notifications</button>
+      <button class="later" id="later" type="button">Not now</button>
+    </div>
+  </main>
+
+<script>
+  (function () {
+    var sdk = window.AppsOnAirIam; // defined by the SDK before this runs; missing in a browser preview
+    var html = document.documentElement;
+
+    // Browser preview only: follow the device's dark mode (in the app, the SDK sets data-aoa-theme).
+    if (!html.hasAttribute('data-aoa-theme') && window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var sync = function () { html.classList.toggle('dark', mq.matches); };
+      sync();
+      if (mq.addEventListener) mq.addEventListener('change', sync);
+    }
+
+    // Apple advises against "Allow" on a screen shown before the system prompt, and against a
+    // way out of it, so iPhone/iPad get "Continue" and no "Not now".
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    if (ios) {
+      document.getElementById('allow').textContent = 'Continue';
+      document.getElementById('later').hidden = true;
+    }
+
+    // "Turn on notifications" needs no script: the SDK wires data-aoa-action="push" and runs that
+    // action (PUSH_PROMPT), then closes the message. "Not now" just closes it.
+    document.getElementById('later').addEventListener('click', function () {
+      if (sdk) sdk.close(); else console.log('[preview] close()');
+    });
+
+    // Tell the SDK the page is ready; without this it gives up after 5 s (IAM_RENDER_TIMEOUT).
+    function ready() { if (sdk) { try { sdk.rendered(); } catch (e) {} } }
+    if (document.readyState === 'complete') ready(); else window.addEventListener('load', ready);
+  })();
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 package com.appsonair.pushexample
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,6 +24,17 @@ object DummyInAppMessages {
             Sample("Long content (scrolls)", longContent())
         )
     }
+
+    /** Full-screen custom HTML that explains notifications, then asks for the permission (PUSH_PROMPT). */
+    fun pushPermission(context: Context) = Sample(
+        "Push permission",
+        message(
+            "demo-push-permission", "HTML",
+            context.assets.open("iam/push-prompt.html").bufferedReader().use { it.readText() },
+            listOf(action("push", "PUSH_PROMPT")),
+            JSONObject().put("display_position", "FULL")
+        )
+    )
 
     // ---- shared page parts --------------------------------------------------------------------
 
