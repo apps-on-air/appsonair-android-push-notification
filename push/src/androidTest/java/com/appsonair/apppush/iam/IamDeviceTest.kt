@@ -1,6 +1,7 @@
 package com.appsonair.apppush.iam
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -9,6 +10,8 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -98,6 +101,12 @@ class IamDeviceTest {
     """.trimIndent()
 
     private fun show(layout: String, html: String, style: JSONObject? = null) {
+        start(layout, html, style)
+        waitFor("displayed") { events.contains("displayed") }
+        Thread.sleep(800) // the entry animation
+    }
+
+    private fun start(layout: String, html: String, style: JSONObject? = null) {
         val json = JSONObject().put("id", "device-$layout").put("layout", layout).put("html", html)
             .put("actions", org.json.JSONArray().put(JSONObject().put("id", "close").put("type", "CLOSE")))
         if (style != null) json.put("style", style)
@@ -105,8 +114,27 @@ class IamDeviceTest {
         instrumentation.runOnMainSync {
             presenter = IamPresenter(message, listener, "en").also { assertTrue(it.show(activity)) }
         }
-        waitFor("displayed") { events.contains("displayed") }
-        Thread.sleep(800) // the entry animation
+    }
+
+    /** The page never becomes visible, the app hears why, and the next message still works. */
+    private fun assertNeverShown(html: String, error: String) {
+        start("MODAL", html)
+        waitFor(error) { events.any { it.startsWith("error:$error") } }
+        assertFalse("events=$events", events.contains("displayed"))
+        assertStillWorks()
+    }
+
+    private fun assertStillWorks() {
+        events.clear()
+        show("MODAL", page("Next message"))
+        js("document.querySelector('button').click()")
+        waitFor("close") { events.any { it.startsWith("dismissed") } }
+    }
+
+    private fun closeAndCheckNext() {
+        js("AppsOnAirIam.click('close')")
+        waitFor("close") { events.any { it.startsWith("dismissed") } }
+        assertStillWorks()
     }
 
     private fun waitFor(what: String, timeoutMs: Long = 15_000, check: () -> Boolean) {
@@ -223,5 +251,215 @@ class IamDeviceTest {
         screenshot("full")
         js("document.querySelector('button').click()")
         waitFor("close") { events.any { it.startsWith("dismissed") } }
+    }
+
+    @Test
+    fun fullScreen_safeAreaIsCssVariables_matchingWhatThePageIsTold() {
+        // A page pads with right: calc(var(--aoa-safe-right) + 8px) and needs no script.
+        show("FULL_SCREEN", page("Full screen"))
+        val sides = listOf("top", "right", "bottom", "left")
+        val told = JSONObject(js("JSON.stringify(AppsOnAirIam.init.safe_area)").trim('"').replace("\\\"", "\""))
+        val css = js(
+            "var c = getComputedStyle(document.documentElement);" +
+                "['top','right','bottom','left'].map(function (k) { return c.getPropertyValue('--aoa-safe-' + k).trim(); }).join(',')"
+        ).trim('"')
+        assertEquals(sides.joinToString(",") { "${told.getInt(it)}px" }, css)
+        assertTrue("safe area: $told", told.getInt("top") > 0)
+        js("document.querySelector('button').click()")
+        waitFor("close") { events.any { it.startsWith("dismissed") } }
+    }
+
+    // ---- pages that misbehave -----------------------------------------------------------------
+
+    private fun raw(body: String) = "<!doctype html><html><body style=\"margin:0\">$body</body></html>"
+
+    private fun script(code: String) = "<script>$code</script>"
+
+    @Test
+    fun badPage_neverRendered_timesOut() =
+        assertNeverShown(raw("<p>Forgot to call rendered()</p>"), "IAM_RENDER_TIMEOUT")
+
+    @Test
+    fun badPage_throwsBeforeRendered_timesOut() =
+        assertNeverShown(raw("<p>Broken</p>" + script("missing.call(); AppsOnAirIam.rendered();")), "IAM_RENDER_TIMEOUT")
+
+    @Test
+    fun badPage_fatalErrorBeforeRendered_fails() =
+        assertNeverShown(raw(script("AppsOnAirIam.error('no data', true); AppsOnAirIam.rendered(200);")), "IAM_RENDER_FAILED")
+
+    @Test
+    fun badPage_floodBeforeRendered_fails() =
+        assertNeverShown(raw(script("for (var i = 0; i < 2000; i++) AppsOnAirIam.log('info', 'x'); AppsOnAirIam.rendered(200);")), "IAM_RENDER_FAILED")
+
+    @Test
+    fun badPage_renderedTwice_isShownOnce_andResizes() {
+        show("MODAL", page("Rendered twice"))
+        var before = 0
+        instrumentation.runOnMainSync { before = webView().height }
+        js("document.querySelector('.card').style.height = '360px'; AppsOnAirIam.rendered(undefined, { page_id: 'p1' });")
+        waitFor("resize") { var h = 0; instrumentation.runOnMainSync { h = webView().height }; h > before }
+        assertEquals("events=$events", 1, events.count { it == "displayed" })
+        assertEquals("events=$events", 1, events.count { it == "page:p1" })
+        closeAndCheckNext()
+    }
+
+    @Test
+    fun badPage_throwsAfterRendered_staysUsable() {
+        show("MODAL", page("Throws later"))
+        js("setTimeout(function () { throw new Error('late'); }, 0); 1")
+        Thread.sleep(500)
+        assertFalse("events=$events", events.any { it.startsWith("dismissed") })
+        closeAndCheckNext()
+    }
+
+    @Test
+    fun badPage_navigation_isBlocked() {
+        show("MODAL", page("Tries to leave"))
+        val url = js("location.href")
+        listOf(
+            "location.href = 'https://example.com/'",
+            "location.replace('https://example.com/')",
+            "window.open('https://example.com/')",
+            "location.href = 'intent://x#Intent;scheme=https;end'",
+            "(function () { var a = document.createElement('a'); a.href = 'https://example.com/'; document.body.appendChild(a); a.click(); })()",
+            "(function () { var f = document.createElement('form'); f.method = 'post'; f.action = 'https://example.com/'; document.body.appendChild(f); f.submit(); })()"
+        ).forEach {
+            js("$it; 1")
+            Thread.sleep(400)
+            assertEquals("after: $it", url, js("location.href"))
+            assertEquals("after: $it", "\"object\"", js("typeof AppsOnAirIam"))
+        }
+        assertFalse("events=$events", events.any { it.startsWith("dismissed") })
+        assertTrue("the app is still in front", activity.hasWindowFocus())
+        closeAndCheckNext()
+    }
+
+    @Test
+    fun badPage_reload_staysUsable() {
+        show("MODAL", page("Reloads itself"))
+        js("window.old = 1; location.reload(); 1")
+        Thread.sleep(1_500)
+        assertEquals("events=$events", 1, events.count { it == "displayed" })
+        closeAndCheckNext()
+    }
+
+    @Test
+    fun badPage_iframe_isNotLoaded() {
+        show("MODAL", page("Embeds another site"))
+        js(
+            "document.addEventListener('securitypolicyviolation', function (e) { window.blocked = e.effectiveDirective + ' ' + e.blockedURI; });" +
+                "var f = document.createElement('iframe'); f.src = 'https://example.com/'; document.body.appendChild(f); 1"
+        )
+        waitFor("the CSP to block the frame") { js("window.blocked || ''").contains("frame-src https://example.com") }
+        closeAndCheckNext()
+    }
+
+    @Test
+    fun badPage_floodAfterRendered_appStaysResponsive() {
+        show("MODAL", page("Floods the bridge"))
+        // In the background: the page's own thread is busy until its loop ends.
+        js("setTimeout(function () { var t = Date.now(); for (var i = 0; i < 20000; i++) AppsOnAirIam.pageView('flood' + i); window.floodMs = Date.now() - t; }, 0); 1")
+        var worstMs = 0L
+        val end = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < end) {
+            val asked = System.currentTimeMillis()
+            instrumentation.runOnMainSync { }
+            worstMs = maxOf(worstMs, System.currentTimeMillis() - asked)
+            Thread.sleep(20)
+        }
+        val floodMs = js("window.floodMs || -1")
+        android.util.Log.i("IamDeviceTest", "flood: page loop ${floodMs}ms, main thread blocked at most ${worstMs}ms")
+        assertTrue("main thread blocked for ${worstMs}ms", worstMs < 2_000)
+        val views = events.count { it.startsWith("page:flood") }
+        assertTrue("$views of 20000 page views got through", views < 1_000) // 50 a second
+        closeAndCheckNext()
+    }
+
+    @Test
+    fun badPage_veryTall_isCappedAndScrolls() {
+        show("MODAL", page("Very tall<div style='height:20000px'></div>").replace("height:220px", ""))
+        var ratio = 0f
+        instrumentation.runOnMainSync { ratio = webView().height.toFloat() / activity.window.decorView.height }
+        assertTrue("card takes $ratio of the screen", ratio in 0.5f..0.86f)
+        js("window.scrollTo(0, 5000); 1")
+        waitFor("scroll") { js("Math.round(window.scrollY)").toInt() >= 4_000 }
+        screenshot("very-tall")
+        closeAndCheckNext()
+    }
+
+    /** A server that accepts the connection and never answers, so the image neither loads nor fails. */
+    private fun withHangingImage(block: (img: String) -> Unit) =
+        java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+            block("<img src='https://127.0.0.1:${it.localPort}/slow.png' width='50' height='50'>")
+        }
+
+    @Test
+    fun badPage_hangingImage_renderedOnLoad_timesOut() = withHangingImage { img ->
+        assertNeverShown(page("Waits for a slow image $img"), "IAM_RENDER_TIMEOUT")
+    }
+
+    @Test
+    fun badPage_hangingImage_renderedEarly_isShown() = withHangingImage { img ->
+        show("MODAL", page("Does not wait $img").replace("window.addEventListener('load'", "document.addEventListener('DOMContentLoaded'"))
+        closeAndCheckNext()
+    }
+
+    @Test
+    fun darkMode_textStaysReadable_unlessThePageHandlesThemes() {
+        val color = "getComputedStyle(document.querySelector('h2')).color"
+        device.executeShellCommand("cmd uimode night yes")
+        try {
+            waitFor("dark mode") {
+                scenario.onActivity { activity = it }
+                activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            }
+            val body = "<div style=\"background:#fff;padding:24px\"><h2>Default text</h2><button onclick=\"AppsOnAirIam.close()\">Close</button></div>" +
+                script("addEventListener('load', function () { AppsOnAirIam.rendered(); });")
+            show("MODAL", raw(body))
+            screenshot("dark-default")
+            assertEquals("\"dark\"", js("document.documentElement.getAttribute('data-aoa-theme')"))
+            assertEquals("\"rgb(0, 0, 0)\"", js(color))
+            js("AppsOnAirIam.close()")
+            waitFor("close") { events.any { it.startsWith("dismissed") } }
+            events.clear()
+            show("MODAL", "<!doctype html><html><head><style>[data-aoa-theme=dark] div{background:#111 !important}</style></head><body style=\"margin:0\">$body</body></html>")
+            assertEquals("\"rgb(255, 255, 255)\"", js(color))
+        } finally {
+            device.executeShellCommand("cmd uimode night no")
+        }
+    }
+
+    @Test
+    fun keyboard_modalStaysInTheSpaceAboveIt() {
+        fun form(heightPx: Int) = raw(
+            "<div style=\"background:#fff;height:${heightPx}px;padding:24px;box-sizing:border-box\"><input style=\"width:100%\"></div>" +
+                script("addEventListener('load', function () { AppsOnAirIam.rendered(); });")
+        )
+        device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
+        try {
+            for (height in listOf(220, 2000)) {
+                events.clear()
+                show("MODAL", form(height))
+                val at = IntArray(2)
+                val web = webView()
+                instrumentation.runOnMainSync { web.getLocationOnScreen(at) }
+                tap(at[0] + web.width / 2, at[1] + (36 * activity.resources.displayMetrics.density).roundToInt())
+                fun insets() = ViewCompat.getRootWindowInsets(activity.window.decorView)!!
+                waitFor("keyboard") { insets().isVisible(WindowInsetsCompat.Type.ime()) }
+                Thread.sleep(800)
+                screenshot("keyboard-$height")
+                instrumentation.runOnMainSync { web.getLocationOnScreen(at) }
+                val top = insets().getInsets(WindowInsetsCompat.Type.systemBars()).top
+                val bottom = activity.window.decorView.height - insets().getInsets(WindowInsetsCompat.Type.ime()).bottom
+                assertTrue("top ${at[1]} is above the safe area $top", at[1] >= top)
+                assertTrue("bottom ${at[1] + web.height} is under the keyboard $bottom", at[1] + web.height <= bottom)
+                assertEquals("centred", (top + bottom) / 2f, at[1] + web.height / 2f, 3f)
+                js("AppsOnAirIam.close()")
+                waitFor("close") { events.any { it.startsWith("dismissed") } }
+                device.waitForIdle()
+            }
+        } finally {
+            device.executeShellCommand("settings delete secure show_ime_with_hard_keyboard")
+        }
     }
 }
