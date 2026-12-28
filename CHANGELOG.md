@@ -14,6 +14,8 @@
   `--aoa-safe-right`, `--aoa-safe-bottom` and `--aoa-safe-left` (px, kept current on rotation
   and resize), so a full-screen page can pad itself with `calc(var(--aoa-safe-right) + 8px)` and
   no script.
+- In dark mode, an in-app page that doesn't handle themes keeps light defaults, so its text stays
+  readable. A page that uses `data-aoa-theme`, `prefers-color-scheme` or `color-scheme` follows dark.
 - In-app messages show faster: the WebView is kept after a message closes and reused for the
   next one (on low-RAM devices only when more are queued), and it is warmed up whenever IAM is
   on, not only when a message is eligible. An app that adds an in-app lifecycle or click

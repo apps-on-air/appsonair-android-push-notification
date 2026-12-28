@@ -179,4 +179,14 @@ class BridgeAndDocumentTest {
         assertFalse(IamHtmlDocument.pageScalesText("<meta name=\"aoa-font-scale-x\" content=\"page\">"))
         assertFalse(IamHtmlDocument.pageScalesText("<p>aoa-font-scale page</p>"))
     }
+
+    @Test
+    fun onlyAPageThatHandlesThemes_followsDarkMode() {
+        fun scheme(html: String) =
+            Regex("name=\"color-scheme\" content=\"([^\"]*)\"").find(IamHtmlDocument.prepare(html, boot, "dark"))!!.groupValues[1]
+        assertEquals("light", scheme("<html><body style=\"background:#fff\">hi</body></html>"))
+        assertEquals("light dark", scheme("<style>[data-aoa-theme=dark] body{background:#000}</style>hi"))
+        assertEquals("light dark", scheme("<style>@media (prefers-color-scheme: dark){body{background:#000}}</style>hi"))
+        assertEquals("light dark", scheme("<style>:root{color-scheme:dark}</style>hi"))
+    }
 }
