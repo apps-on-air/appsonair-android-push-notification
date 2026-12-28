@@ -125,8 +125,11 @@ internal class IamContainer(
         r.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         r.isClickable = false // touches pass through until revealed
 
-        ViewCompat.setOnApplyWindowInsetsListener(r) { _, windowInsets ->
-            val next = insetsOf(windowInsets)
+        ViewCompat.setOnApplyWindowInsetsListener(r) { v, windowInsets ->
+            // The overlay covers the whole window, so it needs the window's own insets. Without
+            // edge to edge (targetSdk below 35) the decor view consumes the navigation bar
+            // before its children see it, and a bottom banner would sit under that bar.
+            val next = insetsOf(ViewCompat.getRootWindowInsets(v) ?: windowInsets)
             if (next != insets) {
                 insets = next
                 layoutCard()
@@ -332,8 +335,9 @@ internal class IamContainer(
             IamLayout.FULL_SCREEN -> lp.gravity = Gravity.FILL
             else -> {
                 lp.gravity = Gravity.CENTER
-                // Centre within the safe area, not the whole screen.
-                lp.setMargins(insets.left, insets.top, insets.right, insets.bottom)
+                // Centre within the safe area, not the whole screen. A centred child moves by the
+                // full difference between its margins, so half of each inset puts it in the middle.
+                lp.setMargins(insets.left / 2, insets.top / 2, insets.right / 2, insets.bottom / 2)
             }
         }
         c.layoutParams = lp
