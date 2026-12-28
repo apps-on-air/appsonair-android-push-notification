@@ -119,6 +119,19 @@ class SubscriptionConfigParserTest {
     }
 
     @Test
+    fun domains_mayCarryAPathPrefix_whosePathCaseIsKept() {
+        val body = full().put(
+            "cdnDomains",
+            JSONArray(listOf("AppsOnAir-Local.b-cdn.net/App-Details/", "cdn.appsonair.com/a/../b", "cdn.appsonair.com/a?x=1"))
+        )
+
+        val result = SubscriptionConfigParser.parse(body, previous, now)
+
+        assertEquals(listOf("appsonair-local.b-cdn.net/App-Details"), result.config.cdnDomains)
+        assertEquals(2, result.warnings.size)
+    }
+
+    @Test
     fun noValidDomain_keepsThePreviousList() {
         val body = full().put("cdnDomains", JSONArray(listOf("http://x", "")))
         assertEquals(listOf("old.appsonair.com"), SubscriptionConfigParser.parse(body, previous, now).config.cdnDomains)

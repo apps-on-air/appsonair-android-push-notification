@@ -160,13 +160,8 @@ internal class CdnResourceFetcher(
         private const val ETAG = "etag"
         private const val LAST_MODIFIED = "last-modified"
 
-        private val HOSTNAME = Regex(
-            "^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
-        )
-
-        /** Dedupe, lower-case, valid hostnames only; order kept. */
-        fun sanitize(domains: List<String>): List<String> =
-            domains.map { it.trim().lowercase(Locale.ROOT) }.filter { HOSTNAME.matches(it) }.distinct()
+        /** Valid domains only (host, optionally with a path prefix; see [CdnDomain]), deduped, order kept. */
+        fun sanitize(domains: List<String>): List<String> = CdnDomain.sanitize(domains)
 
         private fun httpDate() = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US)
             .apply { timeZone = TimeZone.getTimeZone("GMT") }

@@ -71,12 +71,6 @@ internal object SubscriptionConfigParser {
     /** At most this many specific-people ids are kept. */
     const val MAX_SPECIFIC_PEOPLE_IDS = 1000
 
-    // RFC 1123 hostname: labels of letters, digits and inner hyphens, at least one dot, no
-    // trailing dot. No scheme, port, path, userinfo or IP literal: domains are https hosts only.
-    private val HOSTNAME = Regex(
-        "^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
-    )
-
     /** Whether [body] carries the config at all. Without the flag it is a response whose config failed (§8.3). */
     fun hasConfig(body: JSONObject): Boolean = body.has(IamSubscriptionConfig.KEY_IAM_ENABLED)
 
@@ -121,16 +115,16 @@ internal object SubscriptionConfigParser {
         return Result(config, warnings)
     }
 
-    /** Valid hosts in order, deduped; null (keep previous) when missing, not an array, or none valid. */
+    /** Valid hosts (or host/path prefixes, see [CdnDomain]) in order, deduped; null (keep previous) when missing, not an array, or none valid. */
     private fun parseDomains(body: JSONObject, key: String, warnings: MutableList<String>): List<String>? {
         if (!body.has(key)) { warnings += "$key missing"; return null }
         val arr = body.opt(key) as? JSONArray
             ?: run { warnings += "$key is not an array"; return null }
         val out = LinkedHashSet<String>()
         for (i in 0 until arr.length()) {
-            val host = (arr.opt(i) as? String)?.trim()?.lowercase()
-            if (host == null || !HOSTNAME.matches(host)) {
-                warnings += "$key[$i] is not a valid host (${arr.opt(i)}) — skipped"
+            val host = CdnDomain.normalize(arr.opt(i) as? String)
+            if (host == null) {
+                warnings += "$key[$i] is not a valid host or host/path (${arr.opt(i)}) — skipped"
                 continue
             }
             if (out.size == MAX_CDN_DOMAINS) {
@@ -169,7 +163,7 @@ internal object SubscriptionConfigParser {
         IamSubscriptionConfig(
             isIAMEnabled = json.getBoolean(k.KEY_IAM_ENABLED),
             isPushEnabled = json.getBoolean(k.KEY_PUSH_ENABLED),
-            cdnDomains = strings(k.KEY_CDN_DOMAINS).filter { HOSTNAME.matches(it) },
+            cdnDomains = CdnDomain.sanitize(strings(k.KEY_CDN_DOMAINS)),
             sessionCount = json.getLong(k.KEY_SESSION_COUNT),
             sessionTotalTimeSec = json.getLong(k.KEY_SESSION_TOTAL_TIME),
             isTestDevice = json.getBoolean(k.KEY_TEST_DEVICE),
