@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets a debugging proxy such as Proxyman or Charles read the app's HTTPS traffic. debug-overrides applies only to
+     debuggable builds, so release builds keep trusting the system CAs alone. -->
+<network-security-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+            <certificates src="system" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>
