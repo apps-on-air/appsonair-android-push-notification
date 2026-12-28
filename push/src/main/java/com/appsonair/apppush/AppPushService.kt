@@ -340,6 +340,8 @@ object AppPushService {
     internal val hasRequestedPermission: Boolean
         get() = isInitialized && storage.getBoolean("has_requested_permission", false)
 
+    internal fun notePermissionRequested() = storage.putBoolean("has_requested_permission", true)
+
     @JvmStatic
     fun requestNotificationPermission(activity: Activity) {
         if (!checkInitialized()) return
@@ -348,7 +350,7 @@ object AppPushService {
                 activity, Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED) return
 
-        storage.putBoolean("has_requested_permission", true)
+        notePermissionRequested()
         ActivityCompat.requestPermissions(
             activity,
             arrayOf(Manifest.permission.POST_NOTIFICATIONS),

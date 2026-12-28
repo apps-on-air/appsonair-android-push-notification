@@ -57,8 +57,16 @@ internal class AndroidActionEffects(
 
     override fun requestPushPermission() = whenResumed { activity ->
         if (PushNotifications.permission(activity)) return@whenResumed
-        // Dialog still possible → ask; Android 12 and below, or denied for good → Settings.
-        PushNotifications.requestPermission(activity, fallbackToSettings = !PushNotifications.canRequestPermission(activity))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            // Asks, or opens Settings when denied for good.
+            AppPushService.notePermissionRequested()
+            IamPermissionActivity.start(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        } else {
+            // No dialog exists: Android 12 and below, or notifications switched off in Settings.
+            PushNotifications.requestPermission(activity, fallbackToSettings = true)
+        }
     }
 
     override fun requestLocationPermission(precision: IamLocationPrecision): Boolean {
