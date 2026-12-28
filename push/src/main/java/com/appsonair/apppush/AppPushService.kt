@@ -15,6 +15,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.appsonair.core.services.CoreService
 import com.appsonair.apppush.iam.IamController
 import com.appsonair.apppush.services.PushSubscriptionService
@@ -102,7 +104,8 @@ object AppPushService {
      *
      *     <meta-data android:name="AppsonairAppId" android:value="YOUR_APP_ID" />
      *
-     * @param context Application context.
+     * @param context Application context, or the Activity in front when initializing after it
+     *   resumed (React Native, Flutter): then in-app messages can show on it straight away.
      * @param debug   Print SDK logs to Logcat (deprecated — prefer Debug.logLevel). Keep false in production.
      */
     @JvmStatic
@@ -189,6 +192,10 @@ object AppPushService {
 
         (appContext as? Application)?.registerActivityLifecycleCallbacks(activityCallbacks)
             ?: log("Application context unavailable — call handleNotificationTapIntent() manually.", LogLevel.WARN)
+        // A wrapper (React Native, Flutter) initializes after its Activity resumed, so the
+        // callbacks above never saw it and in-app messages would wait for an Activity forever.
+        // Passed as `context`, an Activity that is resumed right now becomes the one in front.
+        (context as? Activity)?.takeIf { isResumedNow(it) }?.let { activityCallbacks.onActivityResumed(it) }
 
         // Drives the FCM foreground render check, the permission re-read, and the event flush.
         PushSessionManager.start()
@@ -246,6 +253,11 @@ object AppPushService {
     private const val META_LOG_LEVEL = "com.appsonair.apppush.log_level"
 
     private var currentActivityRef: WeakReference<Activity>? = null
+
+    private fun isResumedNow(activity: Activity): Boolean =
+        !activity.isFinishing && !activity.isDestroyed &&
+            ((activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED)
+                ?: activity.hasWindowFocus())
 
     internal val currentActivity: Activity? get() = currentActivityRef?.get()
 
