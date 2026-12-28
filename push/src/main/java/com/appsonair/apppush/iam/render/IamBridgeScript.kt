@@ -62,7 +62,20 @@ internal object IamBridgeScript {
     var h = document.documentElement;
     if (!h || (theme !== 'light' && theme !== 'dark')) return;
     h.setAttribute('data-aoa-theme', theme);
-    h.style.colorScheme = theme;
+    // Only a page that handles themes itself follows dark (see IamHtmlDocument).
+    var scheme = document.querySelector('meta[name="color-scheme"]');
+    if (!scheme || scheme.content !== 'light') h.style.colorScheme = theme;
+  }
+  // The safe area as CSS variables on <html>, kept current, so a page can pad without a script:
+  // right: calc(var(--aoa-safe-right) + 8px). In px; 0 outside full screen.
+  function applySafeArea(sa) {
+    var h = document.documentElement;
+    if (!h || !sa || typeof sa !== 'object') return;
+    var sides = ['top', 'right', 'bottom', 'left'];
+    for (var i = 0; i < sides.length; i++) {
+      var v = sa[sides[i]];
+      h.style.setProperty('--aoa-safe-' + sides[i], (typeof v === 'number' && v > 0 ? v : 0) + 'px');
+    }
   }
   function str(v) { return typeof v === 'string' && v.length > 0 ? v : null; }
 
@@ -101,6 +114,7 @@ internal object IamBridgeScript {
       if (!m || m.v !== 1 || typeof m.type !== 'string') return;
       var payload = m.payload || {};
       if (m.type === 'theme') applyTheme(payload.theme);
+      if (m.type === 'insets') applySafeArea(payload.safe_area);
       if (m.type === 'go_to_page' && str(payload.page_id)) currentPage = payload.page_id;
       emit(m.type, payload);
     }
@@ -110,6 +124,7 @@ internal object IamBridgeScript {
   Object.defineProperty(window, 'AppsOnAirIam', { value: api, writable: false, configurable: false });
 
   applyTheme(INIT.theme);
+  applySafeArea(INIT.safe_area);
 
   // One action per tap: auto-wired elements and the page's own API calls share a mark on the event.
   function labelOf(target) {

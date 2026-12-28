@@ -10,6 +10,10 @@
 - New `PushError.Code` values: `IAM_FETCH_FAILED`, `IAM_RENDER_TIMEOUT`, `IAM_RENDER_FAILED`,
   `IAM_ACTION_REJECTED`, `IAM_UNSUPPORTED_MESSAGE`.
 - New dependency: `androidx.webkit:webkit`.
+- In-app message pages get the safe area as CSS variables on `<html>`: `--aoa-safe-top`,
+  `--aoa-safe-right`, `--aoa-safe-bottom` and `--aoa-safe-left` (px, kept current on rotation
+  and resize), so a full-screen page can pad itself with `calc(var(--aoa-safe-right) + 8px)` and
+  no script.
 - In-app messages show faster: the WebView is kept after a message closes and reused for the
   next one (on low-RAM devices only when more are queued), and it is warmed up whenever IAM is
   on, not only when a message is eligible. An app that adds an in-app lifecycle or click
