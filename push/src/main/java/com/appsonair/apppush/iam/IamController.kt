@@ -71,9 +71,6 @@ internal data class IamSnapshot(
  */
 internal object IamController : PushInternalListener {
 
-    /** Used only while no `cdnDomains` list has been saved (M29; domain open, Q26). */
-    const val DEFAULT_CDN_DOMAIN = "blob.appsonair.com"
-
     /** Minimum time between foreground re-checks of the files (Q24, 15 min to start). */
     const val FOREGROUND_MIN_INTERVAL_MS = 15 * 60 * 1000L
 
@@ -127,8 +124,8 @@ internal object IamController : PushInternalListener {
     /**
      * Called from `AppPushService.initialize()`, before registration. Loads the saved config and
      * files so a slow or failed Subscription call never delays the first message (cold start).
-     * On a first install, prefetches both files from the default CDN; nothing shows until
-     * `isIAMEnabled` arrives (M29).
+     * On a first install nothing is fetched until the Subscription response brings `cdnDomains`
+     * and `isIAMEnabled`: the SDK has no built-in CDN.
      */
     fun start(context: Context, appId: String) {
         synchronized(this) {
@@ -164,7 +161,6 @@ internal object IamController : PushInternalListener {
             )
             if (savedConfig != null) notifyConfig(previous.config, loaded.config)
             if (loaded.segments != null || loaded.messages != null) notifySnapshot(previous, loaded)
-            if (isFirstLaunch(loaded.config)) refresh(Kind.entries, "first launch prefetch")
         }
     }
 
@@ -272,14 +268,13 @@ internal object IamController : PushInternalListener {
 
     // MARK: - CDN refresh (A3)
 
-    private fun isFirstLaunch(config: IamSubscriptionConfig) = !config.isReceived && config.cdnDomains.isEmpty()
-
     private fun mayFetch(): Boolean {
         val config = snapshot.config
-        return started && consentProvider() && (config.isIAMEnabled || isFirstLaunch(config))
+        return started && consentProvider() && config.isIAMEnabled
     }
 
-    private fun domains(): List<String> = snapshot.config.cdnDomains.ifEmpty { listOf(DEFAULT_CDN_DOMAIN) }
+    /** Only the domains the backend sent: there is no built-in CDN, so nothing is fetched until it sends one. */
+    private fun domains(): List<String> = snapshot.config.cdnDomains
 
     /** Starts a refresh of each kind, or marks it to run again if one is already in flight. aoa-iam only. */
     private fun refresh(kinds: List<Kind>, reason: String) {
@@ -289,12 +284,16 @@ internal object IamController : PushInternalListener {
                 AppPushService.log("IAM: $kind refresh skipped ($reason) — IAM off or no consent.", LogLevel.DEBUG)
                 continue
             }
+            val domains = domains()
+            if (domains.isEmpty()) {
+                AppPushService.log("IAM: $kind refresh skipped ($reason) — the backend has sent no CDN domain yet.", LogLevel.DEBUG)
+                continue
+            }
             if (kind in running) {
                 rerun += kind
                 continue
             }
             running += kind
-            val domains = domains()
             val language = languageProvider()
             AppPushService.log("IAM: refreshing $kind ($reason).", LogLevel.DEBUG)
             ioExecutor.execute {

@@ -26,7 +26,6 @@ class IamCdnRefreshTest {
         const val APP = "app-1"
         const val CDN1 = "cdn1.appsonair.com"
         const val CDN2 = "cdn2.appsonair.com"
-        const val DEFAULT = IamController.DEFAULT_CDN_DOMAIN
         const val SEGMENTS = """{"v":1,"segments":[]}"""
         fun messages(lang: String) = """{"v":1,"language":"$lang","messages":[]}"""
     }
@@ -89,19 +88,46 @@ class IamCdnRefreshTest {
     // MARK: - First launch and cold start
 
     @Test
-    fun firstLaunch_prefetchesBothFilesFromTheDefaultCdn_butIamStaysOff() {
-        serve(DEFAULT, "en")
+    fun firstLaunch_fetchesNothing_untilTheBackendSendsCdnDomains() {
+        serve(CDN1, "en")
 
         start()
 
-        assertEquals(
-            listOf("HEAD $DEFAULT/$APP/segment/segments.json", "GET $DEFAULT/$APP/segment/segments.json",
-                "HEAD $DEFAULT/$APP/inapp/en.json", "GET $DEFAULT/$APP/inapp/en.json"),
-            cdn.requests
-        )
-        assertNotNull(snapshot.segments)
-        assertEquals("en", snapshot.messagesLanguage)
+        assertTrue(cdn.requests.isEmpty())
+        assertNull(snapshot.segments)
         assertFalse(snapshot.config.isIAMEnabled)
+
+        IamController.onSubscriptionResponse(response(true))
+
+        assertTrue(cdn.requests.isNotEmpty())
+        assertTrue(cdn.requests.all { it.contains(CDN1) })
+        assertNotNull(snapshot.messages)
+    }
+
+    @Test
+    fun enabledResponseWithNoUsableDomain_fetchesNothing() {
+        serve(CDN1, "en")
+        start()
+
+        IamController.onSubscriptionResponse(response(true, domains = listOf("https://cdn1.appsonair.com", "")))
+
+        assertTrue(IamController.config.isIAMEnabled)
+        assertTrue(cdn.requests.isEmpty())
+        assertTrue(scheduled.isEmpty())
+    }
+
+    @Test
+    fun domainWithAPathPrefix_fetchesTheFilesUnderThatPath() {
+        cdn.put(CDN1, "app-details/$APP/segment/segments.json", FakeCdn.File(SEGMENTS, etag = "\"s\""))
+        cdn.put(CDN1, "app-details/$APP/inapp/en.json", FakeCdn.File(messages("en"), etag = "\"m-en\""))
+        start()
+
+        IamController.onSubscriptionResponse(response(true, domains = listOf("$CDN1/app-details/")))
+
+        assertEquals(listOf("$CDN1/app-details"), IamController.config.cdnDomains)
+        assertTrue(cdn.requests.all { it.contains("$CDN1/app-details/$APP/") })
+        assertNotNull(snapshot.segments)
+        assertNotNull(snapshot.messages)
     }
 
     @Test
@@ -141,7 +167,6 @@ class IamCdnRefreshTest {
 
     @Test
     fun disabledResponse_fetchesNothing() {
-        serve(DEFAULT, "en")
         serve(CDN1, "en")
         start()
         cdn.requests.clear()
@@ -183,7 +208,6 @@ class IamCdnRefreshTest {
     @Test
     fun noConsent_fetchesNothing() {
         consent = false
-        serve(DEFAULT, "en")
         start()
         IamController.onSubscriptionResponse(response(true))
 
@@ -252,7 +276,6 @@ class IamCdnRefreshTest {
 
     @Test
     fun totalFailure_keepsTheSavedCopy_andRetriesAt5_15_45sThenStops() {
-        serve(DEFAULT, "en")
         serve(CDN1, "en")
         start()
         IamController.onSubscriptionResponse(response(true))
