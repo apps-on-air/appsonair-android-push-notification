@@ -55,6 +55,7 @@ internal data class IamDelivery(
     /** OR of AND groups; empty = on app open (once per Session). */
     val triggers: List<List<IamTriggerCondition>> = emptyList(),
     val redisplay: IamRedisplay = IamRedisplay(),
+    /** Place in the queue: lowest first (0, 1, 2, …). Missing = 0, as the backend leaves 0 out of the file. */
     val priority: Int = 0,
     /** Epoch ms, server time; null = live now / never expires. */
     val startAtMs: Long? = null,

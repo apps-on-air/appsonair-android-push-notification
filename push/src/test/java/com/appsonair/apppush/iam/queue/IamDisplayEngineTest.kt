@@ -136,22 +136,31 @@ class IamDisplayEngineTest {
     @Test
     fun appOpen_showsOncePerSession_inPriorityOrder_withA500msGap() {
         engine.onSessionStarted()
-        load(msg("low", priority = 1, redisplay = IamRedisplay(IamRedisplayMode.EVERY_TIME)), msg("high", priority = 9))
-        assertEquals(listOf("show:high"), log)
-        showAndClose("high")
+        load(msg("second", priority = 9, redisplay = IamRedisplay(IamRedisplayMode.EVERY_TIME)), msg("first", priority = 1))
+        assertEquals(listOf("show:first"), log)
+        showAndClose("first")
         advance(499)
-        assertEquals(listOf("show:high", "dismiss:high:CLOSE_BUTTON"), log)
+        assertEquals(listOf("show:first", "dismiss:first:CLOSE_BUTTON"), log)
         advance(1)
-        assertEquals("show:low", log.last())
-        showAndClose("low")
+        assertEquals("show:second", log.last())
+        showAndClose("second")
         advance(10_000)
         engine.onForeground() // no new Session: nothing again
         assertEquals(4, log.size)
 
         engine.onBackground()
         engine.onSessionStarted() // new Session: EVERY_TIME shows again, ONCE does not
-        assertEquals("show:low", log.last())
-        assertEquals(1, log.count { it == "show:high" })
+        assertEquals("show:second", log.last())
+        assertEquals(1, log.count { it == "show:first" })
+    }
+
+    @Test
+    fun queue_lowestPriorityNumberFirst_zeroOnTop() {
+        engine.paused = true
+        engine.onSessionStarted()
+        load(msg("p10", priority = 10), msg("p2", priority = 2), msg("zeroB", priority = 0), msg("unsetA"),
+            msg("p1b", priority = 1), msg("p1a", priority = 1), msg("max", priority = 1000))
+        assertEquals(listOf("unsetA", "zeroB", "p1a", "p1b", "p2", "p10", "max"), engine.queuedIds)
     }
 
     @Test
@@ -246,7 +255,7 @@ class IamDisplayEngineTest {
     @Test
     fun paused_dismissesWithPaused_andHoldsTheQueue() {
         engine.onSessionStarted()
-        load(msg("a", priority = 2), msg("b"))
+        load(msg("a"), msg("b", priority = 2))
         engine.paused = true
         assertEquals(listOf("show:a", "dismiss:a:PAUSED"), log)
         advance(5_000)
@@ -323,7 +332,7 @@ class IamDisplayEngineTest {
     @Test
     fun aMessageOnScreen_closesWithExpired_whenANewerFileDropsIt_andTheQueueMovesOn() {
         engine.onSessionStarted()
-        load(msg("a", priority = 2), msg("b"))
+        load(msg("a"), msg("b", priority = 2))
         displays.getValue("a").rendered()
         // Paused in the console: the newer file has only "b".
         load(msg("b"))

@@ -4,7 +4,8 @@ import com.appsonair.apppush.iam.model.IamMessage
 
 /**
  * Messages waiting to show, one at a time (§8.5). Deduped by message id; ordered previews first,
- * then `priority` (high first), then the time they were queued, then id. Main thread.
+ * then `priority` (lowest first: 0, 1, 2, …; missing = 0), then the time they were queued,
+ * then id. Main thread.
  */
 internal class IamDisplayQueue {
 
@@ -52,7 +53,7 @@ internal class IamDisplayQueue {
 
     private companion object {
         val ORDER: Comparator<Entry> = compareByDescending<Entry> { it.message.isPreview }
-            .thenByDescending { it.message.delivery.priority }
+            .thenBy { it.message.delivery.priority }
             .thenBy { it.enqueuedAt }
             .thenBy { it.message.id }
     }

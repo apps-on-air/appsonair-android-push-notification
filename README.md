@@ -605,7 +605,7 @@ How it works, in short:
 - Who sees what is decided on the device. A message can target everyone, segments built in the
   console (user tags set with `PushUser.addTag`, session count, total time in the app, language,
   app version, platform), specific people or your test devices.
-- Messages show one at a time, highest priority first,
+- Messages show one at a time, in priority order (0 first, then 1, then 2; no priority counts as 0),
   on the Activity in front of the user. The SDK never adds views to your layouts: it draws an overlay
   on the window and follows the user across Activities.
 - Every message is rendered in a locked-down WebView: no navigation, no file or storage access,
