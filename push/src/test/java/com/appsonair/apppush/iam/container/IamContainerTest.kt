@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.Gravity
+import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -189,6 +190,85 @@ class IamContainerTest {
         c.reveal(80)
         content.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
         assertEquals(listOf(IamDismissReason.BACK_BUTTON), requests)
+    }
+
+    /** With window focus, which the system needs before it delivers keys. */
+    private fun focusedActivity(): Activity =
+        Robolectric.buildActivity(Activity::class.java).setup().windowFocusChanged(true).get().also { idle() }
+
+    /**
+     * Back as the system sends it: through the window's ViewRootImpl, whose first steps decide
+     * who is offered an unused key. The Activity closes when nothing uses it.
+     */
+    private fun pressBack(a: Activity) {
+        val viewRoot = View::class.java.getMethod("getViewRootImpl").invoke(decor(a))!!
+        val dispatch = viewRoot.javaClass.getMethod("dispatchInputEvent", InputEvent::class.java)
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            dispatch.invoke(viewRoot, KeyEvent(action, KeyEvent.KEYCODE_BACK))
+            idle()
+        }
+    }
+
+    /** What a host does by scrolling with `fullScroll()` or opening a screen with a text field. */
+    private fun hostTakesFocus(a: Activity) {
+        val field = View(a).apply { isFocusableInTouchMode = true }
+        a.addContentView(field, ViewGroup.LayoutParams(50, 50))
+        idle()
+        assertTrue("the host could not take focus", field.requestFocus())
+        idle()
+    }
+
+    private fun backAfterTheHostTookFocus(layout: IamLayout, dismissible: Boolean = true): Activity {
+        requests.clear()
+        val a = focusedActivity()
+        val content = View(a).apply { isFocusableInTouchMode = true }
+        val c = container(layout, IamStyle(dismissible = dismissible, animation = IamAnimation.NONE), content)
+        c.attach(a)
+        c.reveal(80)
+        hostTakesFocus(a)
+        pressBack(a)
+        return a
+    }
+
+    @Test
+    @Config(sdk = [24, 29])
+    fun back_closesABlockingMessage_evenWhenTheHostTookFocus() {
+        for (layout in listOf(IamLayout.MODAL, IamLayout.FULL_SCREEN)) {
+            val a = backAfterTheHostTookFocus(layout)
+            assertFalse("$layout: the host got back", a.isFinishing)
+            assertEquals(listOf(IamDismissReason.BACK_BUTTON), requests)
+        }
+    }
+
+    @Test
+    @Config(sdk = [24, 29])
+    fun back_isSwallowedByAMessageThatCannotBeDismissed_evenWhenTheHostTookFocus() {
+        val a = backAfterTheHostTookFocus(IamLayout.MODAL, dismissible = false)
+        assertFalse("the host got back", a.isFinishing)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun back_closesABanner_evenWhenTheHostTookFocus() {
+        val a = backAfterTheHostTookFocus(IamLayout.BANNER_TOP)
+        assertFalse("the host got back", a.isFinishing)
+        assertEquals(listOf(IamDismissReason.BACK_BUTTON), requests)
+    }
+
+    @Test
+    @Config(sdk = [24, 29])
+    fun back_goesToTheHostAgain_onceTheMessageIsGone() {
+        val a = focusedActivity()
+        val c = container(IamLayout.MODAL, content = View(a).apply { isFocusableInTouchMode = true })
+        c.attach(a)
+        c.reveal(80)
+        c.dismiss {}
+        idle(1_000)
+        hostTakesFocus(a)
+        pressBack(a)
+        assertTrue(requests.isEmpty())
+        assertTrue(a.isFinishing)
     }
 
     @Test

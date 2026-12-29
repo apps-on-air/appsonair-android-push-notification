@@ -19,9 +19,11 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityEvent
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -394,9 +396,20 @@ internal class IamContainer(
         // Banners that can't be dismissed let back go to the app; blocking layouts swallow it.
         if (!style.dismissible && isBanner) return
         val onBack = {
-            if (style.dismissible && !dismissing) listener.onDismissRequested(IamDismissReason.BACK_BUTTON)
+            // Our callback runs before the keyboard's own, so an open keyboard is ours to hide first.
+            if (!hideKeyboard(act) && style.dismissible && !dismissing) {
+                listener.onDismissRequested(IamDismissReason.BACK_BUTTON)
+            }
         }
-        back = BackRegistration.register(act, listOf(root!!, content), onBack)
+        back = BackRegistration.register(act, listOf(root!!, content), isBlocking, onBack)
+    }
+
+    /** True when a keyboard was open and is now closing: that uses up the back press. */
+    private fun hideKeyboard(act: Activity): Boolean {
+        val decor = act.window?.decorView ?: return false
+        if (ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) != true) return false
+        val keyboard = act.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return false
+        return keyboard.hideSoftInputFromWindow(decor.windowToken, 0)
     }
 
     // ---- auto-dismiss ------------------------------------------------------------------------
@@ -651,14 +664,17 @@ internal fun interface BackRegistration {
             runCatching { Class.forName("androidx.activity.ComponentActivity") }.isSuccess
         }
 
-        /** [views]: the overlay root first, then the content (the WebView holds focus once touched). */
-        fun register(activity: Activity, views: List<View>, onBack: () -> Unit): BackRegistration {
+        /**
+         * [views]: the overlay root first, then the content (the WebView holds focus once touched).
+         * [blocking]: the message covers the screen, so the host has no use for focus under it.
+         */
+        fun register(activity: Activity, views: List<View>, blocking: Boolean, onBack: () -> Unit): BackRegistration {
             if (hasComponentActivity) AndroidxBack.register(activity, onBack)?.let { return it }
-            return platform(activity, views, onBack)
+            return platform(activity, views, blocking, onBack)
         }
 
         /** Android 13+ predictive back for apps that opted in, plus the BACK key for the rest. */
-        private fun platform(activity: Activity, views: List<View>, onBack: () -> Unit): BackRegistration {
+        private fun platform(activity: Activity, views: List<View>, blocking: Boolean, onBack: () -> Unit): BackRegistration {
             var invoked: Any? = null
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val cb = OnBackInvokedCallback { onBack() }
@@ -674,8 +690,10 @@ internal fun interface BackRegistration {
             views.forEach { it.setOnKeyListener(keys) }
             views.first().isFocusableInTouchMode = true
             views.first().requestFocus()
+            val withoutFocus = catchKeysWithoutFocus(views, blocking, keys)
             return BackRegistration {
                 views.forEach { it.setOnKeyListener(null) }
+                withoutFocus?.unregister()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     (invoked as? OnBackInvokedCallback)?.let { cb ->
                         runCatching { activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb) }
@@ -683,6 +701,35 @@ internal fun interface BackRegistration {
                 }
             }
         }
+
+        /**
+         * Key listeners only hear the focused view, and the host can take focus at any time (a
+         * `fullScroll()`, a new screen with a text field): BACK then closed the host's screen
+         * under the message. Android 9+ offers unused keys to every view before the Activity.
+         * Below that, a [blocking] message takes focus back; a banner leaves it with the host.
+         */
+        private fun catchKeysWithoutFocus(views: List<View>, blocking: Boolean, keys: View.OnKeyListener): BackRegistration? {
+            val root = views.first()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val unhandled = View.OnUnhandledKeyEventListener { view, event -> keys.onKey(view, event.keyCode, event) }
+                root.addOnUnhandledKeyEventListener(unhandled)
+                return BackRegistration { root.removeOnUnhandledKeyEventListener(unhandled) }
+            }
+            if (!blocking) return null
+            var left = MAX_FOCUS_RECLAIMS
+            val reclaim = Runnable { if (!root.hasFocus() && left-- > 0) views.last().requestFocus() }
+            val focus = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> if (!root.hasFocus()) root.post(reclaim) }
+            // The host's decor view: its observer outlives the overlay's own.
+            val observed = root.rootView
+            observed.viewTreeObserver.addOnGlobalFocusChangeListener(focus)
+            return BackRegistration {
+                root.removeCallbacks(reclaim)
+                observed.viewTreeObserver.removeOnGlobalFocusChangeListener(focus)
+            }
+        }
+
+        /** Ends a tug-of-war with a host that insists on focus. */
+        private const val MAX_FOCUS_RECLAIMS = 20
     }
 }
 

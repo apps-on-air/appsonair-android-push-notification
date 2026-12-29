@@ -462,4 +462,86 @@ class IamDeviceTest {
             device.executeShellCommand("settings delete secure show_ime_with_hard_keyboard")
         }
     }
+
+    @Test
+    fun keyboard_backHidesItFirst_thenClosesTheMessage() {
+        withKeyboardOpen(JSONObject()) {
+            device.pressBack()
+            waitFor("keyboard to hide") { !imeVisible() }
+            Thread.sleep(500)
+            assertFalse("events=$events", events.any { it.startsWith("dismissed") })
+
+            device.pressBack()
+            waitFor("back dismiss") { events.any { it.startsWith("dismissed") } }
+            assertEquals("dismissed:BACK_BUTTON:true", events.last { it.startsWith("dismissed") })
+        }
+    }
+
+    @Test
+    fun keyboard_backHidesIt_whenTheMessageCannotBeDismissed() {
+        withKeyboardOpen(JSONObject().put("dismissible", false)) {
+            device.pressBack()
+            waitFor("keyboard to hide") { !imeVisible() }
+            device.pressBack()
+            Thread.sleep(500)
+            assertFalse("events=$events", events.any { it.startsWith("dismissed") })
+            assertFalse("the app did not get back", activity.isFinishing)
+        }
+    }
+
+    @Test
+    fun back_closesTheMessage_whenTheAppTookFocus() {
+        for (layout in listOf("MODAL", "FULL_SCREEN", "BANNER_TOP")) {
+            events.clear()
+            show(layout, page("The app moves focus"))
+            hostTakesFocus()
+            device.pressBack()
+            waitFor("back dismiss of $layout") { events.any { it.startsWith("dismissed") } || activity.isFinishing }
+            assertFalse("$layout: the app got back", activity.isFinishing)
+            assertEquals("dismissed:BACK_BUTTON:true", events.last { it.startsWith("dismissed") })
+        }
+    }
+
+    @Test
+    fun back_isSwallowed_whenTheAppTookFocusAndTheMessageCannotBeDismissed() {
+        show("MODAL", page("The app moves focus"), JSONObject().put("dismissible", false))
+        hostTakesFocus()
+        device.pressBack()
+        Thread.sleep(500)
+        assertFalse("events=$events", events.any { it.startsWith("dismissed") })
+        assertFalse("the app got back", activity.isFinishing)
+    }
+
+    /** What a host does by scrolling with `fullScroll()` or opening a screen with a text field. */
+    private fun hostTakesFocus() {
+        instrumentation.runOnMainSync {
+            val host = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            host.isFocusableInTouchMode = true
+            assertTrue("the app could not take focus", host.requestFocus())
+        }
+        Thread.sleep(300)
+    }
+
+    private fun imeVisible() =
+        ViewCompat.getRootWindowInsets(activity.window.decorView)!!.isVisible(WindowInsetsCompat.Type.ime())
+
+    /** Shows a modal with a text field, taps the field and runs [block] once the keyboard is up. */
+    private fun withKeyboardOpen(style: JSONObject, block: () -> Unit) {
+        device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
+        try {
+            show("MODAL", raw(
+                "<div style=\"background:#fff;height:220px;padding:24px;box-sizing:border-box\"><input style=\"width:100%\"></div>" +
+                    script("addEventListener('load', function () { AppsOnAirIam.rendered(); });")
+            ), style)
+            val at = IntArray(2)
+            val web = webView()
+            instrumentation.runOnMainSync { web.getLocationOnScreen(at) }
+            tap(at[0] + web.width / 2, at[1] + (36 * activity.resources.displayMetrics.density).roundToInt())
+            waitFor("keyboard") { imeVisible() }
+            Thread.sleep(500)
+            block()
+        } finally {
+            device.executeShellCommand("settings delete secure show_ime_with_hard_keyboard")
+        }
+    }
 }
