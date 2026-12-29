@@ -72,6 +72,9 @@ internal class IamHtmlRenderer(
     fun goToPage(pageId: String) = webView?.send(BridgeProtocol.goToPage(pageId))
     fun nextPage() = webView?.send(BridgeProtocol.nextPage())
 
+    /** Starts a screen reader at the message's title. */
+    fun focusTitle() = webView?.focusTitle()
+
     /** The host app's theme changed while showing (M16). */
     fun setTheme(theme: String) = webView?.send(BridgeProtocol.theme(theme))
 

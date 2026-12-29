@@ -26,6 +26,36 @@ internal object IamBridgeScript {
         return TEMPLATE.replace("__AOA_INIT__", initJson)
     }
 
+    /**
+     * Focuses the first visible heading or, in a page without one, the first visible text or
+     * button, with no focus ring. A page that already focused something keeps its choice.
+     */
+    val FOCUS_TITLE = """
+(function () {
+  var active = document.activeElement;
+  if (active && active !== document.body && active !== document.documentElement) return;
+  function visible(e) {
+    return e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[aria-hidden="true"]');
+  }
+  function hasText(e) {
+    if (/^(SCRIPT|STYLE)$/.test(e.tagName)) return false;
+    if (e.matches('button,a[href],input,img[alt]:not([alt=""])')) return true;
+    return Array.prototype.some.call(e.childNodes, function (n) { return n.nodeType === 3 && /[^\s]/.test(n.data); });
+  }
+  function first(selector, test) {
+    return Array.prototype.filter.call(document.body.querySelectorAll(selector), function (e) { return visible(e) && test(e); })[0];
+  }
+  var start = first('h1,h2,h3,h4,h5,h6,[role="heading"]', function (e) { return e.textContent.trim() || e.getAttribute('aria-label'); }) ||
+    first('*', hasText);
+  if (!start) return;
+  if (start.tabIndex < 0) {
+    start.setAttribute('tabindex', '-1');
+    start.style.outline = 'none';
+  }
+  start.focus({ preventScroll: true });
+})();
+""".trim()
+
     private val TEMPLATE = """
 (function () {
   'use strict';

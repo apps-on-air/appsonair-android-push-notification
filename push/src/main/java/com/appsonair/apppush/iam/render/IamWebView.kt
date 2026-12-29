@@ -102,6 +102,12 @@ internal class IamWebView private constructor(
         view.evaluateJavascript(BridgeProtocol.deliveryScript(envelope), null)
     }
 
+    /** For screen readers, which follow the page's focus: puts it on the message's title. */
+    fun focusTitle() {
+        if (isDestroyed) return
+        view.evaluateJavascript(IamBridgeScript.FOCUS_TITLE, null)
+    }
+
     /** Background/foreground: tell the page and pause media and timers. */
     fun setVisible(visible: Boolean) {
         if (isDestroyed) return

@@ -153,6 +153,8 @@ internal class IamPresenter(
             if (state == State.SHOWN) startDismiss(reason)
         }
 
+        override fun onScreenReaderEntered() { renderer.focusTitle() }
+
         override fun onEnvironmentChanged(env: IamRenderEnvironment) {
             renderer.updateInsets(env)
             renderer.setTheme(env.theme)

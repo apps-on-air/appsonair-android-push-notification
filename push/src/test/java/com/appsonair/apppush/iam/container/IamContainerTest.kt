@@ -1,7 +1,9 @@
 package com.appsonair.apppush.iam.container
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
 import android.os.Looper
 import android.view.Gravity
 import android.view.InputEvent
@@ -9,7 +11,9 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
 import com.appsonair.apppush.iam.action.IamDismissReason
 import com.appsonair.apppush.iam.model.IamAnimation
 import com.appsonair.apppush.iam.model.IamLayout
@@ -35,9 +39,11 @@ import kotlin.math.roundToInt
 class IamContainerTest {
 
     private val requests = mutableListOf<IamDismissReason>()
+    private var screenReaderEntered = 0
     private val listener = object : IamContainerListener {
         override fun onDismissRequested(reason: IamDismissReason) { requests += reason }
         override fun onEnvironmentChanged(env: IamRenderEnvironment) {}
+        override fun onScreenReaderEntered() { screenReaderEntered++ }
     }
 
     private fun activity(): Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -269,6 +275,72 @@ class IamContainerTest {
         pressBack(a)
         assertTrue(requests.isEmpty())
         assertTrue(a.isFinishing)
+    }
+
+    /** Records the screen reader actions the page's view is asked to perform. */
+    private class PageView(context: Context) : View(context) {
+        val actions = mutableListOf<Int>()
+        var screenReaderOn = true
+        override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean { actions += action; return screenReaderOn }
+    }
+
+    private fun reveal(layout: IamLayout): Pair<IamContainer, PageView> {
+        val a = activity()
+        val content = PageView(a)
+        val c = container(layout, content = content)
+        c.attach(a)
+        assertNull("announced before it shows", ViewCompat.getAccessibilityPaneTitle(rootOf(content)))
+        assertTrue(content.actions.isEmpty())
+        c.reveal(80)
+        idle()
+        return c to content
+    }
+
+    @Test
+    fun screenReader_hearsEveryMessage_andIsMovedIntoABlockingOne() {
+        for (layout in IamLayout.values()) {
+            screenReaderEntered = 0
+            val (_, content) = reveal(layout)
+            assertEquals("In-app message", ViewCompat.getAccessibilityPaneTitle(rootOf(content)))
+            val blocking = layout == IamLayout.MODAL || layout == IamLayout.FULL_SCREEN
+            val expected = if (blocking) listOf(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) else emptyList()
+            assertEquals("$layout", expected, content.actions)
+            assertEquals("$layout: starts at the title", expected.size, screenReaderEntered)
+        }
+    }
+
+    @Test
+    fun noScreenReader_leavesThePageFocusAlone() {
+        val a = activity()
+        val content = PageView(a).apply { screenReaderOn = false }
+        val c = container(IamLayout.MODAL, content = content)
+        c.attach(a)
+        c.reveal(80)
+        idle()
+        assertEquals(0, screenReaderEntered)
+    }
+
+    @Test
+    fun screenReader_getsThePageFocusBack_whenTheHostTookIt() {
+        val a = activity()
+        val content = PageView(a).apply { isFocusableInTouchMode = true }
+        val c = container(IamLayout.MODAL, IamStyle(animation = IamAnimation.FADE), content)
+        c.attach(a)
+        c.reveal(80)
+        val field = View(a).apply { isFocusableInTouchMode = true }
+        a.addContentView(field, ViewGroup.LayoutParams(50, 50))
+        assertTrue(field.requestFocus())
+        idle(1_000) // the in-animation ends
+        assertEquals(1, screenReaderEntered)
+        assertTrue(content.isFocused)
+    }
+
+    @Test
+    fun screenReader_followsAModalToTheNextActivity() {
+        val (c, content) = reveal(IamLayout.MODAL)
+        content.actions.clear()
+        c.moveTo(activity())
+        assertEquals(listOf(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS), content.actions)
     }
 
     @Test

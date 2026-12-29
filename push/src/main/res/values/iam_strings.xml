@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Read aloud by TalkBack when an in-app message opens. Host apps can override or translate it. -->
+    <string name="appsonair_iam_message_opened">In-app message</string>
+</resources>

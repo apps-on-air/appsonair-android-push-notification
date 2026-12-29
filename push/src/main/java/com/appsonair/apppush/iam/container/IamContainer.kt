@@ -21,6 +21,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.InputMethodManager
@@ -31,6 +32,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
+import com.appsonair.apppush.R
 import com.appsonair.apppush.iam.action.IamDismissReason
 import com.appsonair.apppush.iam.model.IamAnimation
 import com.appsonair.apppush.iam.model.IamLayout
@@ -47,6 +49,8 @@ internal interface IamContainerListener {
     fun onDismissRequested(reason: IamDismissReason)
     /** Rotation, split screen, IME, insets or theme changed: tell the page. */
     fun onEnvironmentChanged(env: IamRenderEnvironment)
+    /** A screen reader is on and was moved to the message: start it at the page's title. */
+    fun onScreenReaderEntered()
 }
 
 /**
@@ -85,6 +89,7 @@ internal class IamContainer(
     private var entered = false
     private val enteredTask = Runnable {
         entered = true
+        moveScreenReaderIn()
         updateAutoDismiss()
     }
     private val handler = Handler(Looper.getMainLooper())
@@ -157,6 +162,7 @@ internal class IamContainer(
         r.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         applyBackdrop()
         if (isBlocking) hideHostFromA11y()
+        ViewCompat.setAccessibilityPaneTitle(r, r.context.getString(R.string.appsonair_iam_message_opened))
         registerBack()
         val enterMs = animateIn(c)
         // The page holds focus (and the BACK key) from here. The root must then stop being
@@ -209,6 +215,7 @@ internal class IamContainer(
             applyBackdrop()
             if (isBlocking) hideHostFromA11y()
             registerBack()
+            if (entered) moveScreenReaderIn()
         }
     }
 
@@ -379,6 +386,22 @@ internal class IamContainer(
             if (child === root) continue
             hiddenFromA11y += child to child.importantForAccessibility
             child.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
+
+    /**
+     * The pane title only announces the message. The host is hidden from TalkBack under a
+     * blocking one, so TalkBack also has to be brought here or it is left with nothing to read.
+     * A banner leaves it where the user is. Does nothing when no screen reader is on.
+     */
+    private fun moveScreenReaderIn() {
+        if (!isBlocking || dismissing) return
+        if (content.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) {
+            // The page as a whole has no text of its own: on it, TalkBack says nothing.
+            // It follows the page's focus to the title, but only while the page's view has focus,
+            // which the host may have taken since the message opened.
+            content.requestFocus()
+            listener.onScreenReaderEntered()
         }
     }
 
