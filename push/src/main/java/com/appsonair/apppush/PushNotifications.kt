@@ -58,10 +58,7 @@ object PushNotifications {
     @JvmOverloads
     fun requestPermission(activity: android.app.Activity, fallbackToSettings: Boolean = false) {
         if (fallbackToSettings && !permission(activity)) {
-            val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName)
-            }
-            activity.startActivity(intent)
+            activity.startActivity(com.appsonair.apppush.utils.notificationSettingsIntent(activity))
         } else {
             AppPushService.requestNotificationPermission(activity)
         }

@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
+import com.appsonair.apppush.utils.notificationSettingsIntent
 
 /**
  * Invisible Activity that asks for the permission behind `LOCATION_PROMPT` and `PUSH_PROMPT`
@@ -75,7 +76,7 @@ internal class IamPermissionActivity : Activity() {
 
         private fun openSettings(from: Activity, notifications: Boolean) {
             val intent = if (notifications) {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, from.packageName)
+                notificationSettingsIntent(from)
             } else {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", from.packageName, null))
             }
