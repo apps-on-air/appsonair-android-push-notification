@@ -81,6 +81,19 @@ internal object IamBridgeScript {
     }
     return Math.ceil(h);
   }
+  // A small page can finish loading before its WebView has a size (0x0): a page that fills the
+  // screen then measures 0, and text wraps at no width. Measure once there is one; the SDK's
+  // render timeout still ends the wait.
+  function whenSized(fn) {
+    if (window.innerWidth > 0 && window.innerHeight > 0) fn();
+    else setTimeout(function () { whenSized(fn); }, 16);
+  }
+  function sendHeight(type, height, p) {
+    whenSized(function () {
+      p.height = typeof height === 'number' && height > 0 ? height : docHeight();
+      send(type, p);
+    });
+  }
   function emit(type, payload) {
     var list = handlers[type];
     if (!list) return;
@@ -122,15 +135,15 @@ internal object IamBridgeScript {
     close: function () { send('close', { reason: 'CLOSE_BUTTON' }); },
     goToPage: function (pageId) { var id = str(pageId); if (id) emit('go_to_page', { page_id: id }); },
     rendered: function (height, extra) {
-      var p = { height: typeof height === 'number' && height > 0 ? height : docHeight() };
+      var p = {};
       if (extra && typeof extra === 'object') {
         if (str(extra.page_id)) { p.page_id = extra.page_id; currentPage = extra.page_id; }
         if (extra.pages) p.pages = extra.pages;
         if (extra.features) p.features = extra.features;
       }
-      send('rendered', p);
+      sendHeight('rendered', height, p);
     },
-    resize: function (height) { send('resize', { height: typeof height === 'number' && height > 0 ? height : docHeight() }); },
+    resize: function (height) { sendHeight('resize', height, {}); },
     pageView: function (pageId) { var id = str(pageId); if (id) { currentPage = id; send('page_view', { page_id: id }); } },
     error: function (message, fatal) { send('error', { message: String(message), fatal: !!fatal }); },
     log: function (level, message) { send('log', { level: String(level), message: String(message) }); },

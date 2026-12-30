@@ -204,6 +204,40 @@ class IamDeviceTest {
         assertEquals("dismissed:BACKDROP:true", events.last { it.startsWith("dismissed") })
     }
 
+    /**
+     * A page can finish loading before its WebView has a size (0x0): a page that fills the screen
+     * then measured 0 and timed out, and text wrapped at no width gave a card far too tall.
+     * It is a race, more likely in a new WebView, so show several of each.
+     */
+    @Test
+    fun pageLoadedBeforeItHasASize_isMeasuredOnceItDoes() {
+        val rendered = script("addEventListener('load', function () { AppsOnAirIam.rendered(); });")
+        val fills = "<!doctype html><html><head><style>html,body{height:100%;margin:0}</style></head><body>" +
+            "<div style=\"position:fixed;top:0;right:0;bottom:0;left:0;background:#fff\">Fills the screen</div>$rendered</body></html>"
+        val text = raw("<div style=\"background:#fff;padding:20px\">${"Some words that wrap. ".repeat(6)}</div>$rendered")
+        IamWebViewPool.lowRamCheck = { true } // a new WebView for each message
+        try {
+            repeat(12) { n ->
+                events.clear()
+                val fullScreen = n % 2 == 0
+                start(if (fullScreen) "FULL_SCREEN" else "MODAL", if (fullScreen) fills else text)
+                waitFor("displayed #$n") { events.any { it == "displayed" || it.startsWith("error") } }
+                assertTrue("#$n events=$events", events.contains("displayed"))
+                if (!fullScreen) {
+                    Thread.sleep(400)
+                    val page = js("document.body.getBoundingClientRect().height").toFloat()
+                    var card = 0f
+                    instrumentation.runOnMainSync { card = webView().height / activity.resources.displayMetrics.density }
+                    assertEquals("#$n card height", page, card, 2f)
+                }
+                instrumentation.runOnMainSync { presenter!!.startDismiss(IamDismissReason.CLOSE_BUTTON) }
+                waitFor("close") { events.any { it.startsWith("dismissed") } }
+            }
+        } finally {
+            instrumentation.runOnMainSync { IamWebViewPool.resetForTests() }
+        }
+    }
+
     @Test
     fun prevented_neverAppears_andTheNextMessageWorks() {
         willDisplay = { false }
