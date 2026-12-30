@@ -94,6 +94,7 @@ internal class IamContainer(
     }
     private val handler = Handler(Looper.getMainLooper())
     private var back: BackRegistration? = null
+    private var stopWatchingKeyboard: (() -> Unit)? = null
     private val hiddenFromA11y = mutableListOf<Pair<View, Int>>()
 
     // Auto-dismiss (§4.1): counts only while visible, in the foreground and not read by a screen reader.
@@ -278,16 +279,37 @@ internal class IamContainer(
         r.bringToFront()
         // Take the window's current insets now: they reach a newly added view only on the next
         // layout pass, and the page's safe area must be right before it loads (full screen).
-        ViewCompat.getRootWindowInsets(decor)?.let(::insetsOf)?.takeIf { it != insets }?.let { next ->
-            insets = next
-            if (card != null) layoutCard()
-            if (revealed) listener.onEnvironmentChanged(environment())
-        }
+        readWindowInsets()
         // The new window may not have dispatched insets to us yet: ask for them.
         ViewCompat.requestApplyInsets(r)
+        watchKeyboard(decor)
+    }
+
+    /** Takes the window's insets as they are now, whether or not they were dispatched to us. */
+    private fun readWindowInsets() {
+        val decor = activity?.window?.decorView ?: return
+        val next = ViewCompat.getRootWindowInsets(decor)?.let(::insetsOf) ?: return
+        if (next == insets) return
+        insets = next
+        if (card != null) layoutCard()
+        if (revealed) listener.onEnvironmentChanged(environment())
+    }
+
+    /**
+     * Before Android 11 the keyboard may never be dispatched as an inset: a window that pans
+     * gets no new insets, and a sibling view can consume them first. The window is still laid
+     * out again, so read them then, or a tall card stays under the keyboard.
+     */
+    private fun watchKeyboard(decor: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return
+        val onLayout = ViewTreeObserver.OnGlobalLayoutListener { if (!dismissing) readWindowInsets() }
+        decor.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
+        stopWatchingKeyboard = { decor.viewTreeObserver.removeOnGlobalLayoutListener(onLayout) }
     }
 
     private fun removeFromCurrent() {
+        stopWatchingKeyboard?.invoke()
+        stopWatchingKeyboard = null
         back?.unregister()
         back = null
         restoreHostA11y()
