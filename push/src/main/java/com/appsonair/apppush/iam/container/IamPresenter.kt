@@ -22,8 +22,10 @@ import com.appsonair.apppush.iam.render.RenderFailure
 
 /** What one display reports. The display queue and events (A5, A8) implement it. Main thread. */
 internal interface IamPresenterListener {
-    /** `rendered` arrived; the message is about to appear. */
-    fun onWillDisplay(message: IamMessage) {}
+    /** `rendered` arrived; the message is about to appear. False = the app prevented it. */
+    fun onWillDisplay(message: IamMessage): Boolean = true
+    /** The app prevented the display: nothing was seen, nothing is counted. [onDismissed] follows. */
+    fun onPrevented(message: IamMessage) {}
     /** `rendered` arrived and the message is on screen: count the impression. */
     fun onDisplayed(message: IamMessage, timeToVisibleMs: Long?) {}
     fun onClickRecorded(message: IamMessage, result: IamClickResult) {}
@@ -114,14 +116,23 @@ internal class IamPresenter(
     private inner class RenderRelay : IamRenderListener {
         override fun onRendered(message: BridgeMessage.Rendered) {
             if (state != State.RENDERING) return
+            val proceed = listener.onWillDisplay(this@IamPresenter.message)
+            // The app may have paused IAM or withdrawn consent in there, which already ended this
+            // display: it was never seen and must not be counted.
+            if (state != State.RENDERING) return
+            if (!proceed) {
+                listener.onPrevented(this@IamPresenter.message)
+                startDismiss(IamDismissReason.SYSTEM)
+                return
+            }
             state = State.SHOWN
-            listener.onWillDisplay(this@IamPresenter.message)
             // The page is loaded now, so this reaches it: insets that came while it loaded were
             // sent before it could listen (full screen safe area).
             container?.let { renderer.updateInsets(it.environment()) }
             container?.reveal(message.height)
             container?.setForeground(foreground)
             listener.onDisplayed(this@IamPresenter.message, renderer.timeToVisibleMs)
+            if (state != State.SHOWN) return // didDisplay closed it straight away
             // `rendered` counts the first page view too (§5.3); later page_views are deduped per page.
             message.pageId?.let { listener.onPageView(this@IamPresenter.message, it) }
         }

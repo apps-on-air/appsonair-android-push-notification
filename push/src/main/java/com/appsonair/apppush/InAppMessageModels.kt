@@ -33,14 +33,23 @@ data class InAppMessageClickResult(
 
 data class InAppMessageClickEvent(val message: InAppMessage, val result: InAppMessageClickResult)
 
-class InAppMessageWillDisplayEvent(val message: InAppMessage)
+/**
+ * The message is laid out and about to appear. [preventDefault] keeps it from showing: it is then
+ * skipped for the rest of the session and counts nothing.
+ */
+class InAppMessageWillDisplayEvent(val message: InAppMessage) {
+    private var prevented = false
+    val isPreventDefault: Boolean get() = prevented
+    /** Call it before `onWillDisplay` returns; later calls have no effect. */
+    fun preventDefault() { prevented = true }
+}
 class InAppMessageDidDisplayEvent(val message: InAppMessage)
 class InAppMessageWillDismissEvent(val message: InAppMessage, val reason: InAppMessageDismissReason)
 class InAppMessageDidDismissEvent(val message: InAppMessage, val reason: InAppMessageDismissReason)
 
 /** In-app message lifecycle, on the main thread. Override what you need. */
 interface IInAppMessageLifecycleListener {
-    /** The message is laid out and about to appear. */
+    /** The message is laid out and about to appear. Call `event.preventDefault()` to keep it from showing. */
     fun onWillDisplay(event: InAppMessageWillDisplayEvent) {}
     /** The message is on screen. */
     fun onDidDisplay(event: InAppMessageDidDisplayEvent) {}

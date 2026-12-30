@@ -176,10 +176,14 @@ class IamEventsTest {
     private val heard = mutableListOf<String>()
     private val errors = mutableListOf<PushError>()
     private var consent = true
+    private var prevent = false
 
     private fun publicEvents(state: IamDisplayState, q: IamEventQueue) = IamPublicEvents(
         lifecycle = { listOf(object : IInAppMessageLifecycleListener {
-            override fun onWillDisplay(event: InAppMessageWillDisplayEvent) { heard += "will-display:${event.message.messageId}" }
+            override fun onWillDisplay(event: InAppMessageWillDisplayEvent) {
+                heard += "will-display:${event.message.messageId}"
+                if (prevent) event.preventDefault()
+            }
             override fun onDidDisplay(event: InAppMessageDidDisplayEvent) { heard += "did-display" }
             override fun onWillDismiss(event: InAppMessageWillDismissEvent) { heard += "will-dismiss:${event.reason}" }
             override fun onDidDismiss(event: InAppMessageDidDismissEvent) { heard += "did-dismiss:${event.reason}" }
@@ -266,6 +270,22 @@ class IamEventsTest {
         events.onDismissed(message(), IamDismissReason.SYSTEM, false)
         assertTrue(heard.isEmpty())
         assertEquals(PushError.Code.IAM_RENDER_TIMEOUT, errors.single().code)
+    }
+
+    @Test
+    fun preventDefault_stopsTheDisplay_withNoDismissCallbacksOrEvents() {
+        subscriptionId = null
+        val q = queue()
+        val events = publicEvents(IamDisplayState(tmp.newFolder()), q)
+        assertTrue(events.onWillDisplay(message()))
+        heard.clear()
+        prevent = true
+        assertFalse(events.onWillDisplay(message()))
+        events.onPrevented(message())
+        events.onWillDismiss(message(), IamDismissReason.SYSTEM)
+        events.onDismissed(message(), IamDismissReason.SYSTEM, false)
+        assertEquals(listOf("will-display:m1"), heard)
+        assertTrue(q.pending().isEmpty())
     }
 
     @Test

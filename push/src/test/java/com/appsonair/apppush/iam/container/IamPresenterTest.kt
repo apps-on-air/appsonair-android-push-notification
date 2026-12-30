@@ -38,7 +38,10 @@ import java.time.Duration
 class IamPresenterTest {
 
     private val events = mutableListOf<String>()
+    private var willDisplay: () -> Boolean = { true }
     private val listener = object : IamPresenterListener {
+        override fun onWillDisplay(message: IamMessage) = willDisplay()
+        override fun onPrevented(message: IamMessage) { events += "prevented" }
         override fun onDisplayed(message: IamMessage, timeToVisibleMs: Long?) { events += "displayed" }
         override fun onClickRecorded(message: IamMessage, result: IamClickResult) { events += "record:${result.actionId}" }
         override fun onClick(message: IamMessage, result: IamClickResult) { events += "click:${result.actionId}" }
@@ -156,6 +159,33 @@ class IamPresenterTest {
         pageSends("page_view", JSONObject().put("page_id", "p2"))
         pageSends("page_view", JSONObject().put("page_id", "p2"))
         assertEquals(listOf("displayed", "page:p1", "page:p2"), events)
+    }
+
+    @Test
+    fun prevented_isNeverShownOrCounted() {
+        willDisplay = { false }
+        val p = IamPresenter(message(), listener, "en", effects = effects)
+        p.show(activity)
+        pageSends("rendered", JSONObject().put("height", 200).put("page_id", "p1"))
+        idle(1_000)
+        assertEquals(listOf("prevented", "will-dismiss:SYSTEM", "dismissed:SYSTEM:false"), events)
+        assertEquals(IamPresenter.State.ENDED, p.state)
+        assertEquals(null, findWebView(activity.window.decorView))
+    }
+
+    @Test
+    fun dismissedDuringWillDisplay_isNotCounted_evenWhenAlsoPrevented() {
+        for (proceed in listOf(true, false)) {
+            events.clear()
+            lateinit var p: IamPresenter
+            willDisplay = { p.startDismiss(IamDismissReason.PAUSED); proceed }
+            p = IamPresenter(message(), listener, "en", effects = effects)
+            p.show(activity)
+            pageSends("rendered", JSONObject().put("height", 200).put("page_id", "p1"))
+            idle(1_000)
+            assertEquals(listOf("will-dismiss:PAUSED", "dismissed:PAUSED:false"), events)
+            assertEquals(IamPresenter.State.ENDED, p.state)
+        }
     }
 
     @Test

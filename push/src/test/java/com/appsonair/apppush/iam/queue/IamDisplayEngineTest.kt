@@ -68,6 +68,10 @@ class IamDisplayEngineTest {
             return true
         }
         fun rendered() = listener.onDisplayed(message, 10)
+        fun prevented() {
+            listener.onPrevented(message)
+            listener.onDismissed(message, IamDismissReason.SYSTEM, false)
+        }
         override fun dismiss(reason: IamDismissReason) {
             log += "dismiss:${message.id}:$reason"
             listener.onDismissed(message, reason, true)
@@ -284,6 +288,33 @@ class IamDisplayEngineTest {
         advance(500)
         assertEquals(listOf("show:a", "show:a"), log)
         assertTrue(engine.queuedIds.isEmpty())
+    }
+
+    @Test
+    fun prevented_isSkippedForTheSession_countsNothing_andTheNextOneShows() {
+        engine.onSessionStarted()
+        load(msg("a"), msg("b", priority = 1))
+        displays.getValue("a").prevented()
+        advance(500)
+        assertEquals(listOf("show:a", "show:b"), log)
+        assertEquals(null, state["a"])
+        showAndClose("b")
+        advance(10_000)
+        assertEquals(1, log.count { it == "show:a" })
+
+        engine.onBackground()
+        engine.onSessionStarted() // not used up: a ONCE message may show in the next Session
+        assertEquals("show:a", log.last())
+    }
+
+    @Test
+    fun preventedPreview_doesNotSkipThePublishedMessage() {
+        engine.onSessionStarted()
+        engine.showPreview(msg("a"))
+        displays.getValue("a").prevented()
+        load(msg("a"))
+        advance(500)
+        assertEquals(listOf("show:a", "show:a"), log)
     }
 
     @Test

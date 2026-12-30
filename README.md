@@ -652,6 +652,18 @@ PushInAppMessages.addClickListener { event ->
 }
 ```
 
+To keep a message from showing, call `preventDefault()` before `onWillDisplay` returns:
+
+```kotlin
+override fun onWillDisplay(event: InAppMessageWillDisplayEvent) {
+    if (checkoutInProgress) event.preventDefault()
+}
+```
+
+The message is then skipped for the rest of the session. It is not counted as shown, so its display
+rules are unaffected, and the next message in the queue goes ahead. Test previews can be prevented
+too. To hold messages and show them later, use `paused` instead.
+
 Click listeners run before the action itself. `actionId` is never null; `customName` and
 `customData` are set for `CUSTOM` actions only.
 
@@ -824,7 +836,7 @@ it and creates a per-sound channel automatically.
 | `paused: Boolean` | `true` closes the message on screen (`PAUSED`) and holds the rest. Test previews still show. |
 | `addTrigger(key, value)` / `addTriggers(map)` | Set triggers for this app run. Text, numbers or booleans. |
 | `removeTrigger(key)` / `removeTriggers(keys)` / `clearTriggers()` | Remove triggers. |
-| `addLifecycleListener(…)` / `removeLifecycleListener(…)` | Will/did display, will/did dismiss, on the main thread. |
+| `addLifecycleListener(…)` / `removeLifecycleListener(…)` | Will/did display, will/did dismiss, on the main thread. `preventDefault()` on the will-display event keeps the message from showing. |
 | `addClickListener(…)` / `removeClickListener(…)` | Taps on actions, before the action runs. |
 | `setUrlHandler(handler)` | Open `OPEN_URL` / `DEEP_LINK` URLs yourself; return `true` when handled. `null` restores the default. |
 | `setLocationPermissionHandler(handler)` | Result of a `LOCATION_PROMPT`. |

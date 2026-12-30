@@ -43,11 +43,15 @@ internal class IamPublicEvents(
     /** Messages the app was told are displaying; only those get dismiss callbacks. */
     private val visible = mutableSetOf<String>()
 
-    override fun onWillDisplay(message: IamMessage) {
+    override fun onWillDisplay(message: IamMessage): Boolean {
         visible += message.id
         val event = InAppMessageWillDisplayEvent(InAppMessage(message.id))
         each(lifecycle()) { it.onWillDisplay(event) }
+        return !event.isPreventDefault
     }
+
+    /** The app kept it from showing, so it gets no dismiss callbacks for it. */
+    override fun onPrevented(message: IamMessage) { visible -= message.id }
 
     override fun onDisplayed(message: IamMessage, timeToVisibleMs: Long?) {
         val event = InAppMessageDidDisplayEvent(InAppMessage(message.id))

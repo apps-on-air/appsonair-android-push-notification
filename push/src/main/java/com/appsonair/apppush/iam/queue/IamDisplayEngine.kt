@@ -40,6 +40,7 @@ internal typealias IamDisplayFactory =
  * - Queue: one message at a time, 500 ms gap, held while [paused] or a message shows. The head is
  *   re-checked just before it shows. No resumed Activity: held until one resumes; after 10 s it
  *   goes behind messages queued since. A render failure requeues once, then skips for the Session.
+ *   One the app prevented (`preventDefault()`) is skipped for the Session at once.
  */
 internal class IamDisplayEngine(
     private val triggers: IamTriggerStore,
@@ -361,6 +362,7 @@ internal class IamDisplayEngine(
 
     private inner class Relay(private val entry: IamDisplayQueue.Entry) : IamPresenterListener {
         private val message = entry.message
+        private var prevented = false
 
         override fun onDisplayed(message: IamMessage, timeToVisibleMs: Long?) {
             if (!message.isPreview) {
@@ -374,7 +376,7 @@ internal class IamDisplayEngine(
         override fun onDismissed(message: IamMessage, reason: IamDismissReason, wasDisplayed: Boolean) {
             if (showing?.first?.id == message.id) { showing = null; showingEntry = null }
             lastDismissAt = uptime()
-            if (!wasDisplayed && reason == IamDismissReason.SYSTEM && !message.isPreview) {
+            if (!wasDisplayed && reason == IamDismissReason.SYSTEM && !message.isPreview && !prevented) {
                 if (entry.failures + 1 < MAX_RENDER_ATTEMPTS) queue.offer(message, uptime(), entry.failures + 1)
                 else { skippedThisSession += message.id; debug("${message.id} failed twice — skipped for this Session.") }
             }
@@ -384,7 +386,14 @@ internal class IamDisplayEngine(
             pump()
         }
 
-        override fun onWillDisplay(message: IamMessage) { events?.onWillDisplay(message) }
+        override fun onWillDisplay(message: IamMessage): Boolean = events?.onWillDisplay(message) ?: true
+        override fun onPrevented(message: IamMessage) {
+            prevented = true
+            // A prevented preview says nothing about the published message with the same id.
+            if (!message.isPreview) skippedThisSession += message.id
+            debug("${message.id} was prevented by the app.")
+            events?.onPrevented(message)
+        }
         override fun onClickRecorded(message: IamMessage, result: IamClickResult) { events?.onClickRecorded(message, result) }
         override fun onClick(message: IamMessage, result: IamClickResult) { events?.onClick(message, result) }
         override fun onPageView(message: IamMessage, pageId: String) { events?.onPageView(message, pageId) }

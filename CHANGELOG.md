@@ -7,6 +7,7 @@
 - **In-app messages.** HTML messages from the AppsOnAir console shown inside the app: banners,
   modals, full-screen pages and carousels. New `PushInAppMessages` API: `paused`, triggers,
   lifecycle and click listeners, `setUrlHandler`, `setLocationPermissionHandler`.
+  `preventDefault()` on the will-display event keeps a message from showing.
 - New `PushError.Code` values: `IAM_FETCH_FAILED`, `IAM_RENDER_TIMEOUT`, `IAM_RENDER_FAILED`,
   `IAM_ACTION_REJECTED`, `IAM_UNSUPPORTED_MESSAGE`.
 - New dependency: `androidx.webkit:webkit`.

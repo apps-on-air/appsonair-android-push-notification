@@ -66,7 +66,10 @@ class IamDeviceTest {
     private val events = CopyOnWriteArrayList<String>()
     private var presenter: IamPresenter? = null
 
+    @Volatile private var willDisplay: () -> Boolean = { true }
     private val listener = object : IamPresenterListener {
+        override fun onWillDisplay(message: IamMessage) = willDisplay()
+        override fun onPrevented(message: IamMessage) { events += "prevented" }
         override fun onDisplayed(message: IamMessage, timeToVisibleMs: Long?) { events += "displayed" }
         override fun onPageView(message: IamMessage, pageId: String) { events += "page:$pageId" }
         override fun onDismissed(message: IamMessage, reason: IamDismissReason, wasDisplayed: Boolean) {
@@ -199,6 +202,31 @@ class IamDeviceTest {
         tap(device.displayWidth / 2, (device.displayHeight * 0.9).toInt())
         waitFor("backdrop dismiss") { events.any { it.startsWith("dismissed") } }
         assertEquals("dismissed:BACKDROP:true", events.last { it.startsWith("dismissed") })
+    }
+
+    @Test
+    fun prevented_neverAppears_andTheNextMessageWorks() {
+        willDisplay = { false }
+        assertClosedUnseen("prevented", "dismissed:SYSTEM:false")
+    }
+
+    @Test
+    fun dismissedInWillDisplay_neverAppears_andTheNextMessageWorks() {
+        willDisplay = { presenter!!.startDismiss(IamDismissReason.PAUSED); true }
+        assertClosedUnseen("dismissed:PAUSED:false")
+    }
+
+    /** Shows a full-screen message that ends in `willDisplay`: only [expected] happens and no view is left. */
+    private fun assertClosedUnseen(vararg expected: String) {
+        start("FULL_SCREEN", page("Must not appear"))
+        waitFor("close") { events.any { it.startsWith("dismissed") } }
+        Thread.sleep(500)
+        assertEquals(expected.toList(), events.toList())
+        instrumentation.runOnMainSync {
+            assertEquals(null, find(activity.window.decorView, WebView::class.java))
+        }
+        willDisplay = { true }
+        assertStillWorks()
     }
 
     @Test
