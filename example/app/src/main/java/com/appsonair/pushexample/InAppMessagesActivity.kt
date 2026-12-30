@@ -52,7 +52,7 @@ class InAppMessagesActivity : Activity() {
 
         PushInAppMessages.addLifecycleListener(lifecycleListener)
         PushInAppMessages.addClickListener(clickListener)
-        PushInAppMessages.setLocationPermissionListener { granted -> log("location permission granted=$granted") }
+        PushInAppMessages.setLocationPermissionHandler { granted -> log("location permission granted=$granted") }
 
         wire()
         log("paused=${PushInAppMessages.paused}")

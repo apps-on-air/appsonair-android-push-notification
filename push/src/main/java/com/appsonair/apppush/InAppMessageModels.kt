@@ -63,6 +63,6 @@ fun interface IInAppMessageUrlHandler {
 }
 
 /** Result of the location permission asked by a `LOCATION_PROMPT` action. */
-fun interface IInAppMessageLocationPermissionListener {
+fun interface IInAppMessageLocationPermissionHandler {
     fun onLocationPermissionResult(granted: Boolean)
 }

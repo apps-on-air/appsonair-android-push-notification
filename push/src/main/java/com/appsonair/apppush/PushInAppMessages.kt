@@ -68,8 +68,8 @@ object PushInAppMessages {
      * [PushNotifications.addPermissionObserver] as usual.
      */
     @JvmStatic
-    fun setLocationPermissionListener(listener: IInAppMessageLocationPermissionListener?) {
+    fun setLocationPermissionHandler(handler: IInAppMessageLocationPermissionHandler?) {
         // The permission Activity reports on the main thread.
-        IamPermissionActivity.onResult = listener?.let { l -> { granted: Boolean -> l.onLocationPermissionResult(granted) } }
+        IamPermissionActivity.onResult = handler?.let { h -> { granted: Boolean -> h.onLocationPermissionResult(granted) } }
     }
 }

@@ -674,7 +674,7 @@ A `PUSH_PROMPT` action asks for notification permission (Settings when it can no
 A `LOCATION_PROMPT` action asks for location while the app is in use, **only if your app declares**
 `ACCESS_COARSE_LOCATION` (and `ACCESS_FINE_LOCATION` for precise) in its manifest; the SDK never adds
 location permissions and never reads a location. Get the result with
-`PushInAppMessages.setLocationPermissionListener { granted -> }`.
+`PushInAppMessages.setLocationPermissionHandler { granted -> }`.
 
 ### Test messages
 
@@ -827,7 +827,7 @@ it and creates a per-sound channel automatically.
 | `addLifecycleListener(…)` / `removeLifecycleListener(…)` | Will/did display, will/did dismiss, on the main thread. |
 | `addClickListener(…)` / `removeClickListener(…)` | Taps on actions, before the action runs. |
 | `setUrlHandler(handler)` | Open `OPEN_URL` / `DEEP_LINK` URLs yourself; return `true` when handled. `null` restores the default. |
-| `setLocationPermissionListener(listener)` | Result of a `LOCATION_PROMPT`. |
+| `setLocationPermissionHandler(handler)` | Result of a `LOCATION_PROMPT`. |
 
 ### `PushNotificationHelper`
 
