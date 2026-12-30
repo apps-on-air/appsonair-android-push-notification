@@ -22,6 +22,7 @@ import com.appsonair.apppush.iam.action.IamErrorCode
 import com.appsonair.apppush.iam.container.IamPresenterListener
 import com.appsonair.apppush.iam.model.IamMessage
 import com.appsonair.apppush.iam.queue.IamDisplayState
+import java.util.UUID
 
 /**
  * What one display tells the outside (§8.3, §8.10): the app's lifecycle and click listeners on
@@ -43,6 +44,9 @@ internal class IamPublicEvents(
     /** Messages the app was told are displaying; only those get dismiss callbacks. */
     private val visible = mutableSetOf<String>()
 
+    /** The `display_id` of each message's latest display. */
+    private val displayIds = mutableMapOf<String, String>()
+
     override fun onWillDisplay(message: IamMessage): Boolean {
         visible += message.id
         val event = InAppMessageWillDisplayEvent(InAppMessage(message.id))
@@ -56,6 +60,7 @@ internal class IamPublicEvents(
     override fun onDisplayed(message: IamMessage, timeToVisibleMs: Long?) {
         val event = InAppMessageDidDisplayEvent(InAppMessage(message.id))
         each(lifecycle()) { it.onDidDisplay(event) }
+        displayIds[message.id] = UUID.randomUUID().toString()
         val count = state[message.id]?.count ?: 1
         record(message, IamEventType.IMPRESSION, isFirst = count == 1, extras = buildMap {
             put("renderer", "html")
@@ -110,7 +115,7 @@ internal class IamPublicEvents(
     private fun record(message: IamMessage, type: IamEventType, isFirst: Boolean, extras: Map<String, Any>) {
         if (message.isPreview || !consent()) return
         val q = queue ?: return
-        val displayId = state[message.id]?.count ?: return // never counted: never visible
+        val displayId = displayIds[message.id] ?: return // never visible
         q.enqueue(IamEvent(type, message.id, displayId, isFirst, language(), clock(), extras, sessionId()))
     }
 

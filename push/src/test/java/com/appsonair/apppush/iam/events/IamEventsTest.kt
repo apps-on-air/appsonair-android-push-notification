@@ -65,7 +65,7 @@ class IamEventsTest {
     private val ok = PushApiService.Result.Success(JSONObject().put("success", true))
 
     private fun event(type: IamEventType = IamEventType.IMPRESSION, id: String = "m1", at: Long = now, extras: Map<String, Any> = emptyMap()) =
-        IamEvent(type, id, displayId = 2, isFirst = false, language = "en", timestampMs = at, extras = extras)
+        IamEvent(type, id, displayId = "d-2", isFirst = false, language = "en", timestampMs = at, extras = extras)
 
     // MARK: - Queue
 
@@ -78,7 +78,7 @@ class IamEventsTest {
         val (path, body) = sent[0]
         assertEquals("in-app-messages/m1/impression", path)
         assertEquals("sub-1", body.getString("subscription_id"))
-        assertEquals(2, body.getInt("display_id"))
+        assertEquals("d-2", body.get("display_id")) // a String, not a number
         assertEquals("en", body.getString("language"))
         assertEquals("ANDROID", body.getString("platform"))
         assertEquals(now, body.getLong("occurred_at"))
@@ -232,7 +232,31 @@ class IamEventsTest {
         assertEquals("html", pending[0].extras["renderer"])
         assertTrue(pending[1].isFirst)
         assertFalse(pending[2].isFirst)
-        assertEquals(1, pending[0].displayId)
+        assertEquals(1, pending.map { it.displayId }.distinct().size)
+    }
+
+    @Test
+    fun displayId_isAUuid_sharedByOneDisplay_newForTheNext_andKeptOverARestart() {
+        subscriptionId = null
+        val state = IamDisplayState(tmp.newFolder())
+        val q = queue()
+        val events = publicEvents(state, q)
+        repeat(2) {
+            display(events, state, message())
+            events.onPageView(message(), "p1")
+            events.onClickRecorded(message(), click())
+            events.onDismissed(message(), IamDismissReason.SWIPE, true)
+        }
+        val ids = q.pending().map { it.displayId }
+        assertEquals(8, ids.size)
+        assertEquals(1, ids.take(4).distinct().size)
+        assertEquals(1, ids.drop(4).distinct().size)
+        assertEquals(2, ids.distinct().size)
+        ids.forEach { assertEquals(it, java.util.UUID.fromString(it).toString()) }
+
+        subscriptionId = "sub-1"
+        queue().flush()
+        assertEquals(ids[0], sent.single().second.get("display_id"))
     }
 
     @Test

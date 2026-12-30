@@ -16,13 +16,15 @@ internal enum class IamEventType(val route: String) {
 
 /**
  * One report for S2–S5 (§8.3). [extras] holds the route's own fields. [isFirst] stays on the
- * device (it is not in the backend's body). [sessionId] is the backend session the event happened
+ * device (it is not in the backend's body). [displayId] is one UUID per showing, shared by all its
+ * events: the backend drops an event whose message, display id, type and action or page it has
+ * already seen, from any device. [sessionId] is the backend session the event happened
  * in; when none was known yet, the one current at send time is used.
  */
 internal data class IamEvent(
     val type: IamEventType,
     val messageId: String,
-    val displayId: Int,
+    val displayId: String,
     val isFirst: Boolean,
     val language: String?,
     val timestampMs: Long,
@@ -52,7 +54,7 @@ internal data class IamEvent(
         fun fromJson(json: JSONObject): IamEvent? = runCatching {
             val extras = json.optJSONObject("extras")?.let { e -> e.keys().asSequence().associateWith { e.get(it) } }.orEmpty()
             IamEvent(
-                IamEventType.valueOf(json.getString("type")), json.getString("message_id"), json.getInt("display_id"),
+                IamEventType.valueOf(json.getString("type")), json.getString("message_id"), json.getString("display_id"),
                 json.getBoolean("is_first"), json.optString("language").takeIf { it.isNotEmpty() && it != "null" },
                 json.getLong("timestamp"), extras,
                 json.optString("session_id").takeIf { it.isNotEmpty() && it != "null" }
