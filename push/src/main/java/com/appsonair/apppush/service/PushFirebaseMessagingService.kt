@@ -136,13 +136,15 @@ class PushFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
-        // In-app message test preview (P10): consumed here, before the silent branch and any
-        // host listener, so the app never sees it as a push. Needs initialize() to have run.
-        if (message.data.containsKey(IamPreviews.PREVIEW_KEY)) {
+        // In-app message test preview (P10): taken here, before the silent branch and any host
+        // listener. Needs initialize() to have run; otherwise the next app open finds the preview.
+        if (IamPreviews.previewIdIn(message.data) != null) {
             if (!IamRuntime.handlePreviewPush(message.data)) {
-                AppPushService.log("IAM: test preview arrived before initialize() — ignored.", LogLevel.INFO)
+                AppPushService.log("IAM: test preview arrived before initialize() — left for the next app open.", LogLevel.INFO)
             }
-            return
+            // In the background the preview waits for the app to open, so a push that has text
+            // still shows: it is what tells the tester to open the app.
+            if (PushSessionManager.isForeground || message.notification == null) return
         }
 
         // Returns before any badge or display work. "silent" is a data key by necessity —

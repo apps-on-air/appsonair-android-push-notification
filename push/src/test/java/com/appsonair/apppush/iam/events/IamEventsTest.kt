@@ -329,6 +329,18 @@ class IamEventsTest {
     }
 
     @Test
+    fun preview_idInsideAdditionalData_isFound() {
+        previewAnswer = previewBody()
+        val p = previews()
+        assertFalse(p.handlePush(mapOf("additional_data" to "{}")))
+        assertFalse(p.handlePush(mapOf("additional_data" to "not json aoa_iam_preview_id")))
+        assertFalse(p.handlePush(mapOf("additional_data" to """{"aoa_iam_preview_id":""}""")))
+        assertTrue(p.handlePush(mapOf("additional_data" to """{"aoa_iam_preview_id":"pv_1"}""")))
+        assertEquals(listOf("in-app-messages/previews/pv_1"), fetched)
+        assertEquals(listOf("m9:true"), shown)
+    }
+
+    @Test
     fun preview_inTheBackground_isHeld10Minutes() {
         previewAnswer = previewBody()
         foreground = false

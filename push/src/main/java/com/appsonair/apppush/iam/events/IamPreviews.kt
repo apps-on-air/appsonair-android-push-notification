@@ -5,6 +5,7 @@ import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.iam.model.IamMessage
 import com.appsonair.apppush.iam.model.IamMessageParser
 import com.appsonair.apppush.services.PushApiService
+import org.json.JSONObject
 
 /**
  * Test previews (§8.11, P10): the console's "Send test" pushes `aoa_iam_preview_id`; the SDK takes
@@ -34,7 +35,7 @@ internal class IamPreviews(
 
     /** From the FCM service, any thread. True = the push was a preview and is consumed. */
     fun handlePush(data: Map<String, String>): Boolean {
-        val previewId = data[PREVIEW_KEY]?.takeIf { it.isNotBlank() } ?: return false
+        val previewId = previewIdIn(data) ?: return false
         if (!PREVIEW_ID.matches(previewId)) {
             AppPushService.log("IAM: preview push with a malformed id ignored.", LogLevel.WARN)
             return true
@@ -130,5 +131,12 @@ internal class IamPreviews(
         private const val MAX_HANDLED = 100
         const val PENDING_CHECK_INTERVAL_MS = 2 * 60 * 1000L
         private val PREVIEW_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
+
+        /** The backend sends the id inside `additional_data` (a JSON string); a top-level key works too. */
+        fun previewIdIn(data: Map<String, String>): String? {
+            data[PREVIEW_KEY]?.takeIf { it.isNotBlank() }?.let { return it }
+            val extra = data["additional_data"]?.takeIf { PREVIEW_KEY in it } ?: return null
+            return runCatching { JSONObject(extra).opt(PREVIEW_KEY) as? String }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
     }
 }

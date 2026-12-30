@@ -338,4 +338,33 @@ class NotificationBlockActionsTest {
         assertNotNull("expected the SDK to post a notification", posted)
         assertEquals(2, posted!!.actions.size)
     }
+
+    // MARK: - In-app message test previews
+
+    /** What the console's Send test puts on the wire: text, and the preview id in additional_data. */
+    private fun previewIntent(messageId: String) = fcmIntent(messageId, withActions = false)
+        .putExtra("additional_data", """{"aoa_iam_preview_id":"pv-1"}""")
+
+    private fun setForeground(value: Boolean) {
+        PushSessionManager::class.java.getDeclaredField("isForeground")
+            .apply { isAccessible = true }.setBoolean(PushSessionManager, value)
+    }
+
+    @Test
+    fun previewPush_withTheAppOpen_isNotShownAsANotification() {
+        setForeground(true)
+        try {
+            service.handleIntent(previewIntent("msg-preview-open"))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, shadowOf(manager).allNotifications.size)
+        } finally {
+            setForeground(false)
+        }
+    }
+
+    @Test
+    fun previewPush_inTheBackground_stillTellsTheTesterToOpenTheApp() {
+        service.handleIntent(previewIntent("msg-preview-background"))
+        assertNotNull("expected the SDK to post a notification", postedNotification())
+    }
 }
