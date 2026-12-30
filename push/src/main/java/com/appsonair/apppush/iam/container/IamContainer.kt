@@ -132,6 +132,9 @@ internal class IamContainer(
         content.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         r.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         r.isClickable = false // touches pass through until revealed
+        // The message's own theme decides its colours. The system's (or MIUI's) forced dark mode
+        // repaints them as they are drawn, whatever the page asked for. Covers the views inside.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) r.isForceDarkAllowed = false
 
         ViewCompat.setOnApplyWindowInsetsListener(r) { v, windowInsets ->
             // The overlay covers the whole window, so it needs the window's own insets. Without
