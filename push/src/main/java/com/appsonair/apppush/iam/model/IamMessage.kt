@@ -54,7 +54,12 @@ internal data class IamMessage(
     val actions: Map<String, IamAction>,
     val minBridgeVersion: Int = 1,
     val isPreview: Boolean = false,
-    val delivery: IamDelivery = IamDelivery()
+    val delivery: IamDelivery = IamDelivery(),
+    /**
+     * The language of [html]. Not always the file's: a message with no version in that language is
+     * there in its default language, and says so.
+     */
+    val language: String? = null
 ) {
     /** Where the container puts it: custom HTML follows `display_position`. */
     val position: IamLayout get() = if (layout == IamLayout.HTML) style.displayPosition else layout
@@ -78,7 +83,8 @@ internal object IamMessageParser {
 
     class Result(val message: IamMessage?, val problems: List<String>)
 
-    fun parse(json: JSONObject): Result {
+    /** [fileLanguage]: the language of the file it came in, for a message that names none of its own. */
+    fun parse(json: JSONObject, fileLanguage: String? = null): Result {
         val problems = mutableListOf<String>()
         fun fail(reason: String) = Result(null, problems + reason)
 
@@ -108,10 +114,14 @@ internal object IamMessageParser {
         val delivery = IamDeliveryParser.parse(id, json, problems) ?: return Result(null, problems)
 
         return Result(
-            IamMessage(id, layout, style, html, pages, actions, minBridge, isPreview = json.opt("is_preview") == true, delivery = delivery),
+            IamMessage(id, layout, style, html, pages, actions, minBridge, isPreview = json.opt("is_preview") == true, delivery = delivery,
+                language = languageOf(json) ?: fileLanguage),
             problems
         )
     }
+
+    /** The `language` of a messages file or of one message in it. */
+    fun languageOf(json: JSONObject): String? = (json.opt("language") as? String)?.takeIf { it.isNotBlank() }
 
     private fun parseStyle(json: JSONObject?, layout: IamLayout): IamStyle {
         // Tap outside defaults on for a centred card only, judged by where it shows: custom HTML

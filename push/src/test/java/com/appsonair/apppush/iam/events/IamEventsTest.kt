@@ -201,6 +201,18 @@ class IamEventsTest {
     private fun message(preview: Boolean = false) =
         IamMessage("m1", IamLayout.MODAL, IamStyle(), "<p/>", emptyList(), emptyMap(), isPreview = preview)
 
+    @Test
+    fun events_carryTheMessagesOwnLanguage_notTheFiles() {
+        subscriptionId = null // keep everything queued to inspect it
+        val state = IamDisplayState(tmp.newFolder())
+        val q = queue()
+        val events = publicEvents(state, q)
+        display(events, state, message().copy(language = "gu"))
+        events.onClickRecorded(message().copy(language = "gu"), click())
+        display(events, state, message().copy(id = "m2"))
+        assertEquals(listOf("gu", "gu", "en"), q.pending().map { it.language })
+    }
+
     private fun click(id: String = "buy") =
         IamClickResult("m1", id, IamActionType.OPEN_URL, "https://e.com", null, null, null, emptyMap(), closingMessage = true)
 

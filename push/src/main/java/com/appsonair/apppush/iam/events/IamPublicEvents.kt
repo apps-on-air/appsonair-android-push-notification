@@ -34,6 +34,7 @@ internal class IamPublicEvents(
     private val clicks: () -> List<IInAppMessageClickListener>,
     private val state: IamDisplayState,
     private val queue: IamEventQueue?,
+    /** For a message that does not say its own language. */
     private val language: () -> String?,
     private val consent: () -> Boolean,
     private val clock: () -> Long = { System.currentTimeMillis() },
@@ -116,7 +117,7 @@ internal class IamPublicEvents(
         if (message.isPreview || !consent()) return
         val q = queue ?: return
         val displayId = displayIds[message.id] ?: return // never visible
-        q.enqueue(IamEvent(type, message.id, displayId, isFirst, language(), clock(), extras, sessionId()))
+        q.enqueue(IamEvent(type, message.id, displayId, isFirst, message.language ?: language(), clock(), extras, sessionId()))
     }
 
     private inline fun <T> each(listeners: List<T>, call: (T) -> Unit) {

@@ -187,11 +187,12 @@ internal object IamRuntime : PushInternalListener {
 
     private fun parseMessages(json: JSONObject?): List<IamMessage> {
         val arr = json?.optJSONArray("messages") ?: return emptyList()
+        val fileLanguage = IamMessageParser.languageOf(json)
         val out = mutableListOf<IamMessage>()
         val problems = mutableListOf<String>()
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: continue
-            val result = IamMessageParser.parse(item)
+            val result = IamMessageParser.parse(item, fileLanguage)
             problems += result.problems
             result.message?.let { out += it }
         }

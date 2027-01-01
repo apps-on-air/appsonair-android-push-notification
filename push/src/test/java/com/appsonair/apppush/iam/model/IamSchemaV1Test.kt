@@ -20,6 +20,16 @@ class IamSchemaV1Test {
         JSONObject(javaClass.classLoader!!.getResource("iam/v1/$name")!!.readText())
 
     @Test
+    fun aMessageKeepsItsOwnLanguage_orTheFiles() {
+        fun language(own: String) = IamMessageParser.parse(
+            JSONObject("{\"id\":\"m\",\"layout\":\"HTML\",\"html\":\"<p/>\"$own}"), fileLanguage = "hi"
+        ).message!!.language
+        assertEquals("hi", language(""))
+        assertEquals("en", language(",\"language\":\"en\"")) // no Hindi version: the default one
+        assertEquals("hi", language(",\"language\":null"))
+    }
+
+    @Test
     fun emptyFiles_passTheEnvelopeCheck() {
         assertNull(CdnResource.Messages("en").validate(fixture("inapp.empty.json")))
         assertNull(CdnResource.Segments.validate(fixture("segments.empty.json")))
