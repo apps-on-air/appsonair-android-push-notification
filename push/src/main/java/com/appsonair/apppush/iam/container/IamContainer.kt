@@ -7,6 +7,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Build
 import android.os.Handler
@@ -85,6 +86,7 @@ internal class IamContainer(
     /** Card height while a resize animates; null = follow [contentHeightDp]. */
     private var animatedHeightPx: Int? = null
     private var heightAnimator: ValueAnimator? = null
+    private var slideAnimator: ValueAnimator? = null
     /** The in-animation has ended: auto-dismiss may count from here. */
     private var entered = false
     private val enteredTask = Runnable {
@@ -517,8 +519,7 @@ internal class IamContainer(
                 c.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ms).setInterpolator(DecelerateInterpolator()).start()
             } else {
                 c.post {
-                    c.translationY = slideDistance(c)
-                    c.animate().translationY(0f).setDuration(ms).setInterpolator(DecelerateInterpolator()).start()
+                    if (root != null && !dismissing) slideIn(c, slideDistance(c), ms)
                 }
             }
         }
@@ -530,7 +531,32 @@ internal class IamContainer(
         return ms
     }
 
+    /**
+     * Moves only the drawing of the card, not the card, and draws the card into its own layer
+     * meanwhile. A WebView that starts off screen plans its drawing memory for that and can stay
+     * there: a rich page then shows with parts missing ("tile memory limits exceeded"). This way
+     * it never sees itself off screen.
+     */
+    private fun slideIn(c: CardLayout, fromPx: Float, ms: Long) {
+        val r = root ?: return
+        r.cardShiftY = fromPx
+        c.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        slideAnimator = ValueAnimator.ofFloat(fromPx, 0f).apply {
+            duration = ms
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { r.cardShiftY = it.animatedValue as Float }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) { c.setLayerType(View.LAYER_TYPE_NONE, null) }
+            })
+            start()
+        }
+    }
+
     private fun animateOut(c: CardLayout, end: () -> Unit) {
+        // Closed while still sliding in: leave from where it is.
+        slideAnimator?.cancel()
+        slideAnimator = null
+        root?.let { c.translationY += it.cardShiftY; it.cardShiftY = 0f }
         val kind = animationKind(c.context)
         if (kind == IamAnimation.NONE) return end()
         val ms = duration(c.context, false)
@@ -552,6 +578,21 @@ internal class IamContainer(
 
     /** The overlay: follows configuration changes for the page. */
     private inner class RootLayout(context: Context) : FrameLayout(context) {
+        /** How far from its place the card is drawn, see [slideIn]. */
+        var cardShiftY = 0f
+            set(value) {
+                if (field == value) return
+                field = value
+                invalidate()
+            }
+
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            if (cardShiftY == 0f) return super.drawChild(canvas, child, drawingTime)
+            val saved = canvas.save()
+            canvas.translate(0f, cardShiftY)
+            return super.drawChild(canvas, child, drawingTime).also { canvas.restoreToCount(saved) }
+        }
+
         override fun onConfigurationChanged(newConfig: Configuration?) {
             super.onConfigurationChanged(newConfig)
             post {

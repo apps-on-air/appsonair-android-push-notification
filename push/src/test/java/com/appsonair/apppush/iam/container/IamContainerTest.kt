@@ -486,6 +486,27 @@ class IamContainerTest {
     }
 
     @Test
+    fun bannerSlide_neverMovesTheWebViewOffScreen_andDrawsItInALayerMeanwhile() {
+        val a = activity()
+        val content = View(a)
+        val c = container(IamLayout.BANNER_BOTTOM, IamStyle(animation = IamAnimation.SLIDE), content)
+        c.attach(a)
+        c.reveal(200)
+        val card = cardOf(content)
+        var layered = false
+        // One step at a time through the whole slide.
+        repeat(60) {
+            shadowOf(Looper.getMainLooper()).runOneTask()
+            layered = layered || card.layerType == View.LAYER_TYPE_HARDWARE
+            assertEquals(0f, card.translationY)
+        }
+        assertTrue(layered)
+        idle(1_000)
+        assertEquals(0f, card.translationY)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+    }
+
+    @Test
     fun autoDismiss_startsWhenTheInAnimationEnds() {
         val a = activity()
         val c = container(IamLayout.BANNER_TOP, IamStyle(autoDismissSeconds = 1, animation = IamAnimation.FADE), View(a))
