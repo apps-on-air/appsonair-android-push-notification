@@ -55,6 +55,19 @@ class IamActionExecutorTest {
     ) { now }
 
     @Test
+    fun inputs_reachTheAppsClickResult() {
+        var seen: IamClickResult? = null
+        val listening = object : IamActionHost by host {
+            override fun notifyClick(result: IamClickResult) { seen = result }
+        }
+        val action = IamAction("send", IamActionType.CUSTOM, name = "feedback")
+        IamActionExecutor(
+            IamMessage("m", IamLayout.MODAL, IamStyle(), "<p/>", emptyList(), mapOf("send" to action)), listening, effects
+        ) { now }.onAction("send", "bad", mapOf("comment" to "Too slow"))
+        assertEquals(mapOf("comment" to "Too slow"), seen!!.inputs)
+    }
+
+    @Test
     fun close_recordsThenNotifiesThenDismisses() {
         executor(IamAction("x", IamActionType.CLOSE, close = false)).onAction("x", "p1")
         assertEquals(listOf("record:x", "notify:x:true", "dismiss:ACTION"), log)

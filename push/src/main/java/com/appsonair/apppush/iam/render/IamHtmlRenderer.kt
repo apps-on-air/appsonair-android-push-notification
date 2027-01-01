@@ -105,7 +105,8 @@ internal class IamHtmlRenderer(
             listener.onRendered(message)
         }
         override fun onResize(height: Int) = listener.onResize(height)
-        override fun onAction(actionId: String, pageId: String?) = listener.onAction(actionId, pageId)
+        override fun onAction(actionId: String, pageId: String?, inputs: Map<String, String>) =
+            listener.onAction(actionId, pageId, inputs)
         override fun onPageView(pageId: String) = listener.onPageView(pageId)
         override fun onCloseRequested() = listener.onCloseRequested()
         override fun onRenderFailed(failure: RenderFailure, detail: String) {

@@ -25,7 +25,7 @@ internal interface IamRenderListener {
     fun onRendered(message: BridgeMessage.Rendered)
     fun onResize(height: Int)
     /** The page named an action. The owner looks it up in `actions[]` and rejects unknown ids (M7). */
-    fun onAction(actionId: String, pageId: String?)
+    fun onAction(actionId: String, pageId: String?, inputs: Map<String, String>)
     /** First view of [pageId] in this display (the first page is reported with `rendered`). */
     fun onPageView(pageId: String)
     /** The page's close button. */
@@ -110,7 +110,7 @@ internal class IamRenderSession(
         when (message) {
             is BridgeMessage.Rendered -> listener.onResize(message.height)
             is BridgeMessage.Resize -> listener.onResize(message.height)
-            is BridgeMessage.Action -> listener.onAction(message.actionId, message.pageId)
+            is BridgeMessage.Action -> listener.onAction(message.actionId, message.pageId, message.inputs)
             is BridgeMessage.PageView -> if (pagesSeen.add(message.pageId)) listener.onPageView(message.pageId)
             BridgeMessage.Close -> listener.onCloseRequested()
             is BridgeMessage.Error -> AppPushService.log("IAM page error: ${message.message}", LogLevel.DEBUG)

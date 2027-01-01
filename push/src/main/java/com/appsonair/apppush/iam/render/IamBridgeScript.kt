@@ -12,6 +12,7 @@ import org.json.JSONObject
  *   `rendered()` before it has its init values (no race with a native call after page load).
  * - `data-aoa-action` and `data-onesignal-unique-label` elements are wired to `click()`; one tap
  *   sends one action even if the page's own handler also calls the API.
+ * - Fields marked `data-aoa-input="<name>"` are sent with the tap, for the app's click listener only.
  * - `window.OneSignalIamApi` maps OneSignal HTML messages onto the same channel. URLs and data
  *   passed by the page are ignored: the message's `actions[]` decides (M7). `tagUser` is a no-op (M21).
  */
@@ -19,6 +20,10 @@ internal object IamBridgeScript {
 
     /** Name of the native object the WebView exposes. */
     const val NATIVE_NAME = "AppsOnAirIamNative"
+
+    private const val MAX_INPUTS = BridgeProtocol.MAX_INPUTS
+    private const val MAX_INPUT_NAME_CHARS = BridgeProtocol.MAX_INPUT_NAME_CHARS
+    private const val MAX_INPUT_CHARS = BridgeProtocol.MAX_INPUT_CHARS
 
     fun build(init: JSONObject): String {
         // "</" inside an inline script would end it early.
@@ -121,6 +126,23 @@ internal object IamBridgeScript {
     }
   }
   function str(v) { return typeof v === 'string' && v.length > 0 ? v : null; }
+  // What the user filled in, by the name in data-aoa-input. Only fields the page marks are read,
+  // never passwords or files. Capped so a long text can't push the tap over the bridge's size limit.
+  function inputs() {
+    var fields = document.querySelectorAll('input[data-aoa-input],textarea[data-aoa-input],select[data-aoa-input]');
+    var values = {}, count = 0, room = $MAX_INPUT_CHARS;
+    for (var i = 0; i < fields.length && count < $MAX_INPUTS && room > 0; i++) {
+      var f = fields[i], name = str(f.getAttribute('data-aoa-input')), kind = String(f.type).toLowerCase();
+      if (!name || name.length > $MAX_INPUT_NAME_CHARS || kind === 'password' || kind === 'file') continue;
+      if ((kind === 'checkbox' || kind === 'radio') && !f.checked) continue;
+      var value = String(f.value).slice(0, room);
+      if (!value.trim() || Object.prototype.hasOwnProperty.call(values, name)) continue;
+      values[name] = value;
+      room -= value.length;
+      count++;
+    }
+    return values;
+  }
 
   var api = {
     bridgeVersion: 1,
@@ -130,7 +152,7 @@ internal object IamBridgeScript {
     },
     click: function (actionId) {
       var id = str(actionId);
-      if (id) send('action', { action_id: id, page_id: currentPage });
+      if (id) send('action', { action_id: id, page_id: currentPage, inputs: inputs() });
     },
     close: function () { send('close', { reason: 'CLOSE_BUTTON' }); },
     goToPage: function (pageId) { var id = str(pageId); if (id) emit('go_to_page', { page_id: id }); },

@@ -139,7 +139,9 @@ internal class IamPresenter(
 
         override fun onResize(height: Int) { container?.resize(height) }
 
-        override fun onAction(actionId: String, pageId: String?) { executor?.onAction(actionId, pageId) }
+        override fun onAction(actionId: String, pageId: String?, inputs: Map<String, String>) {
+            executor?.onAction(actionId, pageId, inputs)
+        }
 
         override fun onPageView(pageId: String) {
             if (state == State.SHOWN) listener.onPageView(this@IamPresenter.message, pageId)

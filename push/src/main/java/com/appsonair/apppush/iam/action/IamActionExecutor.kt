@@ -25,7 +25,9 @@ internal data class IamClickResult(
     val pageId: String?,
     val customName: String?,
     val customData: Map<String, Any>,
-    val closingMessage: Boolean
+    val closingMessage: Boolean,
+    /** What the user typed. Personal: for the app's listener only, never in events or logs. */
+    val inputs: Map<String, String> = emptyMap()
 )
 
 /** The message being shown, as the executor sees it. Implemented by the presenter. */
@@ -76,7 +78,7 @@ internal class IamActionExecutor(
 ) {
     private var lastTapAt: Long? = null
 
-    fun onAction(actionId: String, pageId: String?) {
+    fun onAction(actionId: String, pageId: String?, inputs: Map<String, String> = emptyMap()) {
         val now = clock()
         if (host.isBusy) return debug("tap on $actionId ignored — closing")
         lastTapAt?.let { if (now - it < TAP_GAP_MS) return debug("tap on $actionId ignored — within ${TAP_GAP_MS}ms of the last") }
@@ -96,7 +98,8 @@ internal class IamActionExecutor(
             pageId = pageId,
             customName = action.name,
             customData = action.data,
-            closingMessage = closes
+            closingMessage = closes,
+            inputs = inputs
         )
         host.recordClick(result)
         host.notifyClick(result)

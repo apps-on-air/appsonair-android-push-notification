@@ -36,7 +36,7 @@ class IamWebViewTest {
     private val listener = object : IamRenderListener {
         override fun onRendered(message: BridgeMessage.Rendered) { events += "rendered:${message.height}" }
         override fun onResize(height: Int) { events += "resize:$height" }
-        override fun onAction(actionId: String, pageId: String?) { events += "action:$actionId" }
+        override fun onAction(actionId: String, pageId: String?, inputs: Map<String, String>) { events += "action:$actionId" }
         override fun onPageView(pageId: String) { events += "page:$pageId" }
         override fun onCloseRequested() { events += "close" }
         override fun onRenderFailed(failure: RenderFailure, detail: String) { events += "failed:$failure" }

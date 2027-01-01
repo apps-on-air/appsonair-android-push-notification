@@ -16,7 +16,12 @@ internal sealed class BridgeMessage {
     data class Resize(val height: Int) : BridgeMessage()
 
     /** The page names an action id; what it does comes from the message's `actions[]` (M7). */
-    data class Action(val actionId: String, val pageId: String?) : BridgeMessage()
+    data class Action(
+        val actionId: String,
+        val pageId: String?,
+        /** What the user filled in, by `data-aoa-input` name. For the app only; never recorded. */
+        val inputs: Map<String, String> = emptyMap()
+    ) : BridgeMessage()
 
     data class PageView(val pageId: String) : BridgeMessage()
 
@@ -47,6 +52,11 @@ internal object BridgeProtocol {
 
     private const val MAX_ID_CHARS = 128
     private const val MAX_TEXT_CHARS = 2_048
+
+    /** Form values sent with a tap. Together they stay under [MAX_MESSAGE_BYTES] in any script. */
+    const val MAX_INPUTS = 10
+    const val MAX_INPUT_NAME_CHARS = 64
+    const val MAX_INPUT_CHARS = 4_000
 
     sealed class Parsed {
         class Ok(val message: BridgeMessage) : Parsed()
@@ -97,7 +107,8 @@ internal object BridgeProtocol {
             "resize" -> BridgeMessage.Resize(height(payload) ?: return reject("resize without a valid height"))
             "action" -> BridgeMessage.Action(
                 actionId = id(payload, "action_id") ?: return reject("action without action_id"),
-                pageId = id(payload, "page_id")
+                pageId = id(payload, "page_id"),
+                inputs = inputs(payload.optJSONObject("inputs"))
             )
             "page_view" -> BridgeMessage.PageView(id(payload, "page_id") ?: return reject("page_view without page_id"))
             "close" -> BridgeMessage.Close
@@ -175,6 +186,19 @@ internal object BridgeProtocol {
         return (0 until minOf(arr.length(), 50)).mapNotNull { i ->
             (arr.opt(i) as? String)?.takeIf { it.isNotBlank() && it.length <= MAX_ID_CHARS }
         }
+    }
+
+    /** Values that aren't text are skipped: a bad field must not cost the tap. */
+    private fun inputs(obj: JSONObject?): Map<String, String> {
+        obj ?: return emptyMap()
+        val values = LinkedHashMap<String, String>()
+        for (name in obj.keys()) {
+            if (values.size == MAX_INPUTS) break
+            if (name.isBlank() || name.length > MAX_INPUT_NAME_CHARS) continue
+            val value = obj.opt(name) as? String ?: continue
+            if (value.isNotBlank()) values[name] = value.take(MAX_INPUT_CHARS)
+        }
+        return values
     }
 
     private fun text(payload: JSONObject, key: String): String =

@@ -667,6 +667,17 @@ too. To hold messages and show them later, use `paused` instead.
 Click listeners run before the action itself. `actionId` is never null; `customName` and
 `customData` are set for `CUSTOM` actions only.
 
+To get what the user typed in a custom HTML message, give the field a name with `data-aoa-input`:
+
+```html
+<textarea data-aoa-input="comment"></textarea>
+<button data-aoa-action="send_feedback">Send</button>
+```
+
+Every tap then carries the fields that are filled in: `result.inputs["comment"]`. Up to 10 fields and
+4,000 characters in total; password and file fields are never read. Only your app gets these values.
+The SDK does not send them to AppsOnAir.
+
 ### Opening URLs yourself
 
 By default the SDK opens `OPEN_URL` actions in the browser (or a Custom Tab when the action asks for

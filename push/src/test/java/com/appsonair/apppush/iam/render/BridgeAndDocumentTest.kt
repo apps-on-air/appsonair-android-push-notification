@@ -160,6 +160,30 @@ class BridgeAndDocumentTest {
     }
 
     @Test
+    fun action_carriesTextInputs_andSkipsBadOnes() {
+        fun inputs(json: JSONObject?) =
+            (ok(env("action", JSONObject().put("action_id", "send").put("inputs", json))) as BridgeMessage.Action).inputs
+
+        assertEquals(mapOf("comment" to "Too \"slow\"\nहाँ 😀"), inputs(JSONObject().put("comment", "Too \"slow\"\nहाँ 😀")))
+        assertEquals(emptyMap<String, String>(), inputs(null))
+        assertEquals(
+            mapOf("ok" to "yes"),
+            inputs(JSONObject().put("n", 5).put("blank", "  ").put("x".repeat(65), "long name").put("ok", "yes"))
+        )
+        val many = JSONObject().apply { repeat(20) { put("f$it", "v") } }
+        assertEquals(BridgeProtocol.MAX_INPUTS, inputs(many).size)
+    }
+
+    @Test
+    fun largestInputs_fitInOneEnvelope() {
+        // The most the page script sends: 10 names of 64 chars and 4,000 chars of 3-byte text.
+        val each = "अ".repeat(BridgeProtocol.MAX_INPUT_CHARS / BridgeProtocol.MAX_INPUTS)
+        val full = JSONObject().apply { repeat(BridgeProtocol.MAX_INPUTS) { put("$it".padEnd(BridgeProtocol.MAX_INPUT_NAME_CHARS, 'n'), each) } }
+        val action = ok(env("action", JSONObject().put("action_id", "send").put("inputs", full))) as BridgeMessage.Action
+        assertEquals(BridgeProtocol.MAX_INPUTS, action.inputs.size)
+    }
+
+    @Test
     fun bootstrap_embedsInitSafely() {
         val script = IamBridgeScript.build(JSONObject().put("language", "</script><script>alert(1)</script>"))
         assertFalse(script.contains("</script>"))

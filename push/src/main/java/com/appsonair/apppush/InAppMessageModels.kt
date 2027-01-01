@@ -28,7 +28,12 @@ data class InAppMessageClickResult(
     /** `CUSTOM` only: the additional data set in the console (text, numbers, booleans). */
     val customData: Map<String, Any>,
     /** The message closes because of this tap. */
-    val closingMessage: Boolean
+    val closingMessage: Boolean,
+    /**
+     * What the user filled in, by the field's `data-aoa-input` name. Empty when nothing was.
+     * Only your app gets it: the SDK does not send it to AppsOnAir.
+     */
+    val inputs: Map<String, String> = emptyMap()
 )
 
 data class InAppMessageClickEvent(val message: InAppMessage, val result: InAppMessageClickResult)

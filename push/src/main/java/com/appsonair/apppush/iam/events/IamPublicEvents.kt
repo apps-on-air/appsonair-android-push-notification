@@ -139,7 +139,8 @@ internal fun IamClickResult.toPublic() = InAppMessageClickResult(
     pageId = pageId,
     customName = customName,
     customData = customData,
-    closingMessage = closingMessage
+    closingMessage = closingMessage,
+    inputs = inputs
 )
 
 internal fun IamDismissReason.toPublic() = InAppMessageDismissReason.valueOf(name)
