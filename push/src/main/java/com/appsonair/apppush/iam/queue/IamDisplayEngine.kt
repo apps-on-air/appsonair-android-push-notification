@@ -37,6 +37,9 @@ internal typealias IamDisplayFactory =
  * - App open: when the saved messages file is older than [FRESH_FILE_MS], the queue is held
  *   until [IamStartCheck] confirms it (or a newer file is downloaded), at most [FRESH_HOLD_MAX_MS].
  *   So a message paused in the console does not flash up from the saved copy. Previews skip it.
+ * - Language change: the queue is held until the new language's file has answered, at most
+ *   [LANGUAGE_HOLD_MAX_MS], so a trigger set right after `setLanguage()` shows the new language.
+ *   Previews skip it.
  * - Queue: one message at a time, 500 ms gap, held while [paused] or a message shows. The head is
  *   re-checked just before it shows. No resumed Activity: held until one resumes; after 10 s it
  *   goes behind messages queued since. A render failure requeues once, then skips for the Session.
@@ -96,6 +99,10 @@ internal class IamDisplayEngine(
     private var holdCheckStarted = false
     private var holdTimeout: Cancellable? = null
 
+    /** The language change whose messages file is awaited, see [onLanguageChanging]. */
+    private var awaitedLanguageChange: Int? = null
+    private var languageTimeout: Cancellable? = null
+
     // MARK: - Inputs
 
     fun onSessionStarted() {
@@ -154,6 +161,24 @@ internal class IamDisplayEngine(
             }
         }
         evaluate("new files")
+    }
+
+    /** The language changed: nothing but previews shows until [onLanguageSettled] for it. */
+    fun onLanguageChanging(change: Int) {
+        awaitedLanguageChange = change
+        languageTimeout?.cancel()
+        languageTimeout = schedule(LANGUAGE_HOLD_MAX_MS, Runnable {
+            debug("the new language's messages took too long — no longer waiting.")
+            onLanguageSettled(change)
+        })
+    }
+
+    /** An answer for an earlier change than the awaited one is ignored. */
+    fun onLanguageSettled(change: Int) {
+        if (change < (awaitedLanguageChange ?: return)) return
+        awaitedLanguageChange = null
+        languageTimeout?.cancel(); languageTimeout = null
+        pump()
     }
 
     /** Consent withdrawn: nothing may show (M37). */
@@ -325,6 +350,7 @@ internal class IamDisplayEngine(
         val head = queue.peek() ?: return
         if (paused && !head.message.isPreview) return
         if (holdForFreshFile && !head.message.isPreview) return
+        if (awaitedLanguageChange != null && !head.message.isPreview) return
         val gapLeft = lastDismissAt?.let { it + GAP_MS - uptime() } ?: 0
         if (gapLeft > 0) {
             if (pumpTimer == null) pumpTimer = schedule(gapLeft, Runnable { pumpTimer = null; pump() })
@@ -429,6 +455,8 @@ internal class IamDisplayEngine(
         const val FRESH_FILE_MS = 30_000L
         /** Longest the app-open hold waits (check + a download) before showing from the saved file. */
         const val FRESH_HOLD_MAX_MS = 4_000L
+        /** Longest wait for the new language's messages file after `setLanguage()`. */
+        const val LANGUAGE_HOLD_MAX_MS = 5_000L
         const val MAX_RENDER_ATTEMPTS = 2
         /** Long timers are re-armed on every evaluation anyway. */
         const val MAX_TIMER_MS = 6 * 60 * 60 * 1000L

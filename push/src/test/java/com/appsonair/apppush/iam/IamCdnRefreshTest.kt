@@ -272,6 +272,55 @@ class IamCdnRefreshTest {
         assertEquals(listOf("HEAD $CDN1/$APP/inapp/es.json", "GET $CDN1/$APP/inapp/es.json"), cdn.requests)
     }
 
+    /** What the display side is told, with the messages language held at that moment. */
+    private val languageEvents = mutableListOf<String>()
+
+    private fun startInEnglish() {
+        serve(CDN1, "en", "es", "ar")
+        start()
+        IamController.onSubscriptionResponse(response(true))
+        IamController.languageListener = object : IamLanguageListener {
+            override fun onLanguageChanging(change: Int) { languageEvents += "changing $change" }
+            override fun onLanguageSettled(change: Int) { languageEvents += "settled $change ${snapshot.messagesLanguage}" }
+        }
+    }
+
+    private fun changeLanguage(to: String) { language = to; IamController.onLanguageChanged(to) }
+
+    @Test
+    fun languageChange_settlesOnlyOnceTheNewFileIsHeld() {
+        startInEnglish()
+        val io = mutableListOf<Runnable>().also { pendingIo = it }
+
+        changeLanguage("es")
+        assertEquals(listOf("changing 1"), languageEvents)
+
+        // Changed again while the first download runs: only the last one counts.
+        changeLanguage("ar")
+        io.removeAt(0).run()
+        assertEquals(listOf("changing 1", "changing 2"), languageEvents)
+        io.removeAt(0).run()
+        assertEquals(listOf("changing 1", "changing 2", "settled 2 ar"), languageEvents)
+    }
+
+    @Test
+    fun languageChange_settlesWhenTheCdnIsDown_orNothingMayBeFetched_andTheSameLanguageIsNoChange() {
+        startInEnglish()
+        changeLanguage("en")
+        assertTrue(languageEvents.isEmpty())
+
+        cdn.unreachable += CDN1
+        cdn.unreachable += CDN2
+        changeLanguage("es")
+        assertEquals("changing 1", languageEvents[0])
+        assertTrue(languageEvents[1].startsWith("settled 1"))
+
+        consent = false
+        changeLanguage("ar")
+        assertEquals(4, languageEvents.size)
+        assertTrue(languageEvents[3].startsWith("settled 2"))
+    }
+
     // MARK: - Failure and retry
 
     @Test

@@ -465,6 +465,60 @@ class IamDisplayEngineTest {
         assertEquals(listOf("show:p"), log)
     }
 
+    private fun inLanguage(html: String) = msg("wheel", custom("demo", "spin")).copy(html = html)
+
+    @Test
+    fun triggerRightAfterALanguageChange_showsTheNewLanguage_once() {
+        engine.onSessionStarted()
+        load(inLanguage("gu"))
+
+        engine.onLanguageChanging(1)
+        triggers.add("demo", "spin")
+        advance(300)
+        assertEquals(emptyList<String>(), log)
+        load(inLanguage("en")) // the saved fallback, until the download answers
+        assertEquals(emptyList<String>(), log)
+
+        load(inLanguage("ar"))
+        engine.onLanguageSettled(1)
+
+        assertEquals(listOf("show:wheel"), log)
+        assertEquals("ar", displays.getValue("wheel").message.html)
+        showAndClose("wheel")
+        advance(10_000)
+        assertEquals(2, log.size)
+    }
+
+    @Test
+    fun languageChange_ignoresTheAnswerForAnEarlierChange() {
+        engine.onSessionStarted()
+        load(inLanguage("en"))
+        engine.onLanguageChanging(1)
+        engine.onLanguageChanging(2)
+        triggers.add("demo", "spin")
+        load(inLanguage("hi"))
+        engine.onLanguageSettled(1)
+        assertEquals(emptyList<String>(), log)
+        load(inLanguage("ar"))
+        engine.onLanguageSettled(2)
+        assertEquals("ar", displays.getValue("wheel").message.html)
+    }
+
+    @Test
+    fun languageChange_neverAnswered_stopsWaitingAfterTheLimit_andNeverDelaysAPreview() {
+        engine.onSessionStarted()
+        load(msg("a", custom("k", "v")))
+        engine.onLanguageChanging(1)
+        engine.showPreview(msg("preview"))
+        assertEquals(listOf("show:preview"), log)
+        showAndClose("preview")
+        triggers.add("k", "v")
+        advance(4_999)
+        assertEquals(2, log.size)
+        advance(1)
+        assertEquals("show:a", log.last())
+    }
+
     @Test
     fun displayCounters_arePerInstall_andSurviveARestart() {
         engine.onSessionStarted()

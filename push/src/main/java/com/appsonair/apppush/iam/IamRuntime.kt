@@ -133,6 +133,10 @@ internal object IamRuntime : PushInternalListener {
         PushInternalHooks.add(this)
         triggers.addListener { keys -> onMain { e.onTriggersChanged(keys) } }
         IamController.addSnapshotListener { _, current -> publish(current) }
+        IamController.languageListener = object : IamLanguageListener {
+            override fun onLanguageChanging(change: Int) = onMain { e.onLanguageChanging(change) }
+            override fun onLanguageSettled(change: Int) = onMain { e.onLanguageSettled(change) }
+        }
         IamController.addConfigListener { _, _ -> publish(IamController.snapshot) }
         IamController.executor.execute { publish(IamController.snapshot) }
         eventQueue.flush()

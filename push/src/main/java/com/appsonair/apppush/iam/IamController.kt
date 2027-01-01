@@ -15,6 +15,7 @@ import java.util.EnumSet
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Receives an applied Subscription config. Later parts of IAM (triggers, queue, presenter)
@@ -61,6 +62,14 @@ internal data class IamSnapshot(
     }
 }
 
+/** A language change the messages file has to follow. Changes are numbered; a later one has a higher number. */
+internal interface IamLanguageListener {
+    /** On the thread that called `setLanguage()`, before it returns. */
+    fun onLanguageChanging(change: Int)
+    /** aoa-iam: the messages file for [change] was downloaded, confirmed or could not be fetched. */
+    fun onLanguageSettled(change: Int)
+}
+
 /**
  * Owns in-app messaging state. Every state change runs on one serial executor (`aoa-iam`);
  * downloads run on a small IO pool and post their results back. The current state is an
@@ -103,6 +112,8 @@ internal object IamController : PushInternalListener {
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val configListeners = CopyOnWriteArrayList<IamConfigListener>()
     private val snapshotListeners = CopyOnWriteArrayList<IamSnapshotListener>()
+    @Volatile internal var languageListener: IamLanguageListener? = null
+    private val languageChanges = AtomicInteger()
     private var configStore: IamConfigStore? = null
     private var fileStore: IamFileStore? = null
     private var fetcher: CdnResourceFetcher? = null
@@ -115,6 +126,9 @@ internal object IamController : PushInternalListener {
     /** Bumped to cancel scheduled retries (IAM off, consent withdrawn). */
     private var retryGeneration = 0
     private var foregroundsSeen = 0
+    /** The last language change taken up, and the last one reported as settled. */
+    private var languageChange = 0
+    @Volatile private var settledLanguageChange = 0
 
     fun addConfigListener(listener: IamConfigListener) { configListeners.addIfAbsent(listener) }
     fun removeConfigListener(listener: IamConfigListener) { configListeners.remove(listener) }
@@ -198,14 +212,20 @@ internal object IamController : PushInternalListener {
 
     override fun onLanguageChanged(language: String) {
         if (!started) return
+        val wanted = CdnResource.languageCandidates(language).first()
+        // Told at once: a trigger set right after setLanguage() must not show the old language.
+        val changing = wanted != snapshot.messagesLanguage || settledLanguageChange != languageChanges.get()
+        val change = if (changing) languageChanges.incrementAndGet() else null
+        if (change != null) languageListener?.onLanguageChanging(change)
         executor.execute {
-            val wanted = CdnResource.languageCandidates(language).first()
+            if (change != null) languageChange = change
             if (wanted != snapshot.messagesLanguage) {
                 // Show the new language's saved file, if any, until the refresh answers.
                 val (savedLanguage, saved) = loadSavedMessages(language)
                 swap(snapshot.copy(messages = saved, messagesLanguage = savedLanguage), contentChanged = true)
             }
             refresh(listOf(Kind.MESSAGES), "language changed to $language")
+            settleLanguage()
         }
     }
 
@@ -385,6 +405,14 @@ internal object IamController : PushInternalListener {
             rerun -= kind
             refresh(listOf(kind), "requested again while running")
         }
+        settleLanguage()
+    }
+
+    /** Reports the last language change once no messages download is running for it. aoa-iam only. */
+    private fun settleLanguage() {
+        if (Kind.MESSAGES in running || settledLanguageChange == languageChange) return
+        settledLanguageChange = languageChange
+        languageListener?.onLanguageSettled(languageChange)
     }
 
     private fun IamSnapshot.with(kind: Kind, file: CachedCdnFile, language: String?) = when (kind) {
@@ -447,6 +475,10 @@ internal object IamController : PushInternalListener {
         PushInternalHooks.remove(this)
         configListeners.clear()
         snapshotListeners.clear()
+        languageListener = null
+        languageChanges.set(0)
+        languageChange = 0
+        settledLanguageChange = 0
         configStore = null
         fileStore = null
         fetcher = null
