@@ -6,6 +6,7 @@ import com.appsonair.apppush.iam.model.IamMessage
 import com.appsonair.apppush.iam.model.IamMessageParser
 import com.appsonair.apppush.services.PushApiService
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Test previews (§8.11, P10): the console's "Send test" pushes `aoa_iam_preview_id`; the SDK takes
@@ -30,6 +31,10 @@ internal class IamPreviews(
 
     /** Preview ids already fetched (push or fallback), oldest first. */
     private val handled = LinkedHashSet<String>()
+
+    /** Previews are numbered as they are asked for: one that downloads late never replaces a newer one. */
+    private val lastRequest = AtomicInteger()
+    private var newestReceived = 0 // main thread
     @Volatile private var pendingCheckInFlight = false
     @Volatile private var lastPendingCheckMs = 0L
 
@@ -66,29 +71,44 @@ internal class IamPreviews(
                 return@get
             }
             val list = body.optJSONArray("previews") ?: return@get
+            val pending = ArrayList<Pair<String, String>>() // id to expires_at
             for (i in 0 until list.length()) {
-                val id = (list.optJSONObject(i)?.opt("preview_id") as? String)?.takeIf { PREVIEW_ID.matches(it) } ?: continue
-                if (isHandled(id)) continue
-                AppPushService.log("IAM: pending test preview $id found — fetching.", LogLevel.INFO)
-                fetch(id)
+                val item = list.optJSONObject(i) ?: continue
+                val id = (item.opt("preview_id") as? String)?.takeIf { PREVIEW_ID.matches(it) } ?: continue
+                if (!isHandled(id)) pending += id to (item.opt("expires_at") as? String).orEmpty()
             }
+            fetchNewest(pending.sortedBy { it.second }.map { it.first })
         }
+    }
+
+    /**
+     * Several tests waiting (oldest first): only the newest shows. An older one is used only when
+     * the newer can't be.
+     */
+    private fun fetchNewest(ids: List<String>) {
+        val id = ids.lastOrNull() ?: return
+        val older = ids.dropLast(1)
+        AppPushService.log("IAM: pending test preview $id found — fetching.", LogLevel.INFO)
+        fetch(id) { usable -> if (usable) older.forEach { markHandled(it) } else fetchNewest(older) }
     }
 
     private fun isHandled(previewId: String): Boolean = synchronized(handled) { previewId in handled }
 
-    /** Fetches [previewId] unless it was already handled (S6). */
-    private fun fetch(previewId: String) {
-        val first = synchronized(handled) {
-            handled.add(previewId).also {
-                if (handled.size > MAX_HANDLED) handled.remove(handled.first())
-            }
+    /** False when it already was. */
+    private fun markHandled(previewId: String): Boolean = synchronized(handled) {
+        handled.add(previewId).also {
+            if (handled.size > MAX_HANDLED) handled.remove(handled.first())
         }
-        if (!first) {
+    }
+
+    /** Fetches [previewId] unless it was already handled (S6). [done] gets false when it can't be shown. */
+    private fun fetch(previewId: String, done: (usable: Boolean) -> Unit = {}) {
+        if (!markHandled(previewId)) {
             AppPushService.log("IAM: test preview $previewId already handled — skipped.", LogLevel.DEBUG)
-            return
+            return done(true)
         }
-        get("in-app-messages/previews/$previewId") { result -> onFetched(previewId, result) }
+        val request = lastRequest.incrementAndGet()
+        get("in-app-messages/previews/$previewId") { result -> done(onFetched(previewId, request, result)) }
     }
 
     /** The app came to the foreground: show a held preview if it is still fresh. Main thread. */
@@ -99,30 +119,36 @@ internal class IamPreviews(
         else AppPushService.log("IAM: test preview ${message.id} expired while the app was in the background.", LogLevel.INFO)
     }
 
-    private fun onFetched(previewId: String, result: PushApiService.Result) {
+    private fun onFetched(previewId: String, request: Int, result: PushApiService.Result): Boolean {
         val body = (result as? PushApiService.Result.Success)?.body ?: run {
             val failure = result as PushApiService.Result.Failure
             AppPushService.log("IAM: test preview $previewId could not be fetched (${failure.code}) — ${failure.message}", LogLevel.WARN)
             // Not shown: the next pending check may fetch it again (a 404 means it expired).
             if (failure.code != 404) synchronized(handled) { handled.remove(previewId) }
-            return
+            return false
         }
         // S6 returns the message item itself (§8.3); older drafts wrapped it in `in_app_message`.
         val item = body.optJSONObject("in_app_message") ?: body.takeIf { it.has("id") } ?: run {
             AppPushService.log("IAM: test preview $previewId — response has no message.", LogLevel.WARN)
-            return
+            return false
         }
         item.put("is_preview", true)
         val parsed = IamMessageParser.parse(item)
         val message = parsed.message ?: run {
             AppPushService.log("IAM: test preview $previewId can't be shown — ${parsed.problems.joinToString("; ")}", LogLevel.WARN)
-            return
+            return false
         }
         // A preview ignores its schedule and audience: only the content matters.
         val shown = message.copy(isPreview = true, delivery = message.delivery.copy(startAtMs = null, endAtMs = null))
         runOnMain(Runnable {
-            if (isForeground()) show(shown) else held = shown to clock()
+            if (request <= newestReceived) {
+                AppPushService.log("IAM: test preview $previewId skipped — a newer one arrived first.", LogLevel.DEBUG)
+            } else {
+                newestReceived = request
+                if (isForeground()) show(shown) else held = shown to clock()
+            }
         })
+        return true
     }
 
     companion object {

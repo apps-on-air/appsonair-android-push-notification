@@ -570,6 +570,22 @@ class IamDisplayEngineTest {
     }
 
     @Test
+    fun aNewPreview_replacesTheOneOnScreen() {
+        engine.onSessionStarted()
+        engine.showPreview(msg("p1"))
+        displays.getValue("p1").rendered()
+        engine.showPreview(msg("p2"))
+        advance(1_000)
+        assertEquals(listOf("show:p1", "dismiss:p1:SYSTEM", "show:p2"), log)
+        // The same message sent again, after an edit.
+        displays.getValue("p2").rendered()
+        engine.showPreview(msg("p2", priority = 7))
+        advance(1_000)
+        assertEquals(listOf("show:p1", "dismiss:p1:SYSTEM", "show:p2", "dismiss:p2:SYSTEM", "show:p2"), log)
+        assertEquals(7, displays.getValue("p2").message.delivery.priority)
+    }
+
+    @Test
     fun appOpen_newerFileOnTheCdn_anEditedMessageStillShows_once() {
         startCheckDecision = IamStartCheck.Decision.REFRESH
         load(msg("a"), snap = hourOld)

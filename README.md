@@ -706,8 +706,8 @@ location permissions and never reads a location. Get the result with
 
 **Send test** in the console pushes a preview to your test devices. The SDK takes that push before
 your listeners see it and shows the message right away, ignoring triggers, display rules and
-`paused`. If the app is in the background, the preview waits up to 10 minutes for the next time it
-is opened. Previews are not counted in the reports.
+`paused`. A new preview replaces the one on screen. If the app is in the background, the preview
+waits up to 10 minutes for the next time it is opened. Previews are not counted in the reports.
 
 ### Privacy
 

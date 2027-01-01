@@ -439,6 +439,35 @@ class IamEventsTest {
         assertEquals(3, fetched.size)
     }
 
+    private fun message(id: String) = PushApiService.Result.Success(previewItem().put("id", id))
+
+    @Test
+    fun fallback_showsOnlyTheNewestPendingPreview() {
+        answers["subscriptions/sub-1/in-app-messages/previews"] = PushApiService.Result.Success(JSONObject().put("previews",
+            org.json.JSONArray()
+                .put(JSONObject().put("preview_id", "new").put("expires_at", "2030-01-01T00:09:00Z"))
+                .put(JSONObject().put("preview_id", "old").put("expires_at", "2030-01-01T00:01:00Z"))))
+        answers["in-app-messages/previews/new"] = message("m-new")
+        answers["in-app-messages/previews/old"] = message("m-old")
+        val p = fallbackPreviews()
+        p.checkPending()
+        p.handlePush(mapOf(IamPreviews.PREVIEW_KEY to "old"))
+        assertEquals(listOf("m-new:true"), shown)
+        assertEquals(2, fetched.size)
+    }
+
+    @Test
+    fun aPreviewThatDownloadsLate_doesNotReplaceANewerOne() {
+        val late = mutableMapOf<String, (PushApiService.Result) -> Unit>()
+        val p = IamPreviews(show = { shown += it.id }, isForeground = { true }, runOnMain = { it.run() }, clock = { now },
+            get = { path, done -> late[path] = done })
+        p.handlePush(mapOf(IamPreviews.PREVIEW_KEY to "one"))
+        p.handlePush(mapOf(IamPreviews.PREVIEW_KEY to "two"))
+        late.getValue("in-app-messages/previews/two")(message("m2"))
+        late.getValue("in-app-messages/previews/one")(message("m1"))
+        assertEquals(listOf("m2"), shown)
+    }
+
     @Test
     fun fallback_skipsNonTestDevicesAndUnregisteredOnes() {
         val p = fallbackPreviews()

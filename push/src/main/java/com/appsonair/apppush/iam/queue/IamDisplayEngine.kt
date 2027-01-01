@@ -206,10 +206,14 @@ internal class IamDisplayEngine(
         pump()
     }
 
-    /** A test preview (A8): shown at once, ignoring triggers, frequency, audience and [paused]. */
+    /**
+     * A test preview (A8): shown at once, ignoring triggers, frequency, audience and [paused].
+     * It replaces whatever is on screen, an earlier preview included, and any preview waiting.
+     */
     fun showPreview(message: IamMessage) {
+        queue.retain { !it.message.isPreview }
         queue.offer(message.copy(isPreview = true), uptime())
-        showing?.takeIf { !it.first.isPreview }?.second?.dismiss(IamDismissReason.SYSTEM)
+        showing?.second?.dismiss(IamDismissReason.SYSTEM)
         pump()
     }
 
