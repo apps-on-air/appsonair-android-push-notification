@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -39,10 +40,11 @@ import kotlin.math.roundToInt
 class IamContainerTest {
 
     private val requests = mutableListOf<IamDismissReason>()
+    private val themes = mutableListOf<String>()
     private var screenReaderEntered = 0
     private val listener = object : IamContainerListener {
         override fun onDismissRequested(reason: IamDismissReason) { requests += reason }
-        override fun onEnvironmentChanged(env: IamRenderEnvironment) {}
+        override fun onEnvironmentChanged(env: IamRenderEnvironment) { themes += env.theme }
         override fun onScreenReaderEntered() { screenReaderEntered++ }
     }
 
@@ -383,6 +385,24 @@ class IamContainerTest {
         assertSame(second, c.attachedActivity)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, decor(first).getChildAt(0).importantForAccessibility)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, decor(second).getChildAt(0).importantForAccessibility)
+    }
+
+    @Test
+    fun darkModeThatRecreatesTheActivity_tellsTheOpenPage() {
+        val light = activity()
+        val content = View(light)
+        val c = container(IamLayout.BANNER_BOTTOM, content = content)
+        c.attach(light)
+        c.reveal(100)
+        themes.clear()
+
+        RuntimeEnvironment.setQualifiers("+night")
+        c.moveTo(activity())
+        assertEquals("dark", themes.last())
+
+        RuntimeEnvironment.setQualifiers("+notnight")
+        c.moveTo(activity())
+        assertEquals("light", themes.last())
     }
 
     @Test

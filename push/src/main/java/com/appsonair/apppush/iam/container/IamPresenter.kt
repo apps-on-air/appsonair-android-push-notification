@@ -128,7 +128,11 @@ internal class IamPresenter(
             state = State.SHOWN
             // The page is loaded now, so this reaches it: insets that came while it loaded were
             // sent before it could listen (full screen safe area).
-            container?.let { renderer.updateInsets(it.environment()) }
+            // The same goes for a theme that changed meanwhile.
+            container?.environment()?.let {
+                renderer.updateInsets(it)
+                renderer.setTheme(it.theme)
+            }
             container?.reveal(message.height)
             container?.setForeground(foreground)
             listener.onDisplayed(this@IamPresenter.message, renderer.timeToVisibleMs)

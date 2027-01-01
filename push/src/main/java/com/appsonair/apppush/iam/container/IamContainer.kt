@@ -220,6 +220,8 @@ internal class IamContainer(
             if (isBlocking) hideHostFromA11y()
             registerBack()
             if (entered) moveScreenReaderIn()
+            // Switching dark mode recreates the Activity at the same size: nothing else tells the page.
+            listener.onEnvironmentChanged(environment())
         }
     }
 
