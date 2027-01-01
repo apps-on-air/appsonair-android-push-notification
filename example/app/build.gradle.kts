@@ -34,5 +34,7 @@ android {
 }
 
 dependencies {
+    // In-app message links set to open "in app" use a Custom Tab; without this they open the browser.
+    implementation("androidx.browser:browser:1.8.0")
     implementation(project(":push"))
 }

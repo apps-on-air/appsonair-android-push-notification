@@ -58,6 +58,24 @@
             android:exported="false"
             android:label="@string/section_in_app" />
 
+        <activity
+            android:name=".TriggerDemoActivity"
+            android:exported="false"
+            android:label="@string/action_open_trigger_demo" />
+
+        <!-- Opened by the in-app message deep link appsonairdemo://whats-new?build=212 -->
+        <activity
+            android:name=".WhatsNewActivity"
+            android:exported="true"
+            android:label="@string/whats_new_title">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="appsonairdemo" android:host="whats-new" />
+            </intent-filter>
+        </activity>
+
     </application>
 
 </manifest>

@@ -7,12 +7,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import com.appsonair.apppush.AppPushService
-import com.appsonair.apppush.IInAppMessageClickListener
-import com.appsonair.apppush.IInAppMessageLifecycleListener
-import com.appsonair.apppush.InAppMessageDidDismissEvent
-import com.appsonair.apppush.InAppMessageDidDisplayEvent
-import com.appsonair.apppush.InAppMessageWillDismissEvent
-import com.appsonair.apppush.InAppMessageWillDisplayEvent
 import com.appsonair.apppush.PushInAppMessages
 import com.appsonair.pushexample.databinding.ActivityInAppMessagesBinding
 import java.text.SimpleDateFormat
@@ -30,28 +24,15 @@ class InAppMessagesActivity : Activity() {
 
     private lateinit var binding: ActivityInAppMessagesBinding
 
-    private val lifecycleListener = object : IInAppMessageLifecycleListener {
-        override fun onWillDisplay(event: InAppMessageWillDisplayEvent) = log("willDisplay ${event.message.messageId}")
-        override fun onDidDisplay(event: InAppMessageDidDisplayEvent) = log("didDisplay ${event.message.messageId}")
-        override fun onWillDismiss(event: InAppMessageWillDismissEvent) = log("willDismiss ${event.message.messageId} reason=${event.reason}")
-        override fun onDidDismiss(event: InAppMessageDidDismissEvent) = log("didDismiss ${event.message.messageId} reason=${event.reason}")
-    }
-
-    private val clickListener = IInAppMessageClickListener { event ->
-        val r = event.result
-        log(
-            "click ${event.message.messageId} action=${r.actionId} type=${r.actionType} url=${r.url} " +
-                "target=${r.urlTarget} page=${r.pageId} custom=${r.customName} data=${r.customData} closes=${r.closingMessage}"
-        )
-    }
+    private val events = InAppEventLogger(::log)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityInAppMessagesBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        PushInAppMessages.addLifecycleListener(lifecycleListener)
-        PushInAppMessages.addClickListener(clickListener)
+        PushInAppMessages.addLifecycleListener(events)
+        PushInAppMessages.addClickListener(events.clicks)
         PushInAppMessages.setLocationPermissionHandler { granted -> log("location permission granted=$granted") }
 
         wire()
@@ -60,8 +41,8 @@ class InAppMessagesActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        PushInAppMessages.removeLifecycleListener(lifecycleListener)
-        PushInAppMessages.removeClickListener(clickListener)
+        PushInAppMessages.removeLifecycleListener(events)
+        PushInAppMessages.removeClickListener(events.clicks)
         // Leave the URL handler and location listener as the last screen set them: they are
         // process-wide, like the SDK's other settings.
     }

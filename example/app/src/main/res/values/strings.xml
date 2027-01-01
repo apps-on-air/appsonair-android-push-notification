@@ -15,6 +15,11 @@
     <string name="section_iam_triggers">Triggers</string>
     <string name="section_iam_samples">Sample messages</string>
     <string name="iam_samples_hint">Shown locally as test previews: no console needed, no triggers, nothing sent or counted. Listeners below still log every event.</string>
+    <string name="section_trigger_main">Main demo</string>
+    <string name="section_trigger_language">Spin the wheel in your language</string>
+    <string name="section_trigger_more">More features</string>
+    <string name="trigger_demo_intro">Each button sets a trigger, like your app would after a purchase or another event. Opening this screen sets one too. A message shows only if it is live in the console.</string>
+    <string name="trigger_demo_button">%1$s\n%2$s = %3$s</string>
     <string name="section_iam_display">Display</string>
 
     <string name="action_request_permission">requestNotificationPermission()</string>
@@ -37,6 +42,7 @@
     <string name="action_clear_badge">clearBadgeCount()</string>
     <string name="action_clear_all">clearAllNotifications()</string>
     <string name="action_open_in_app">Open in-app messages demo</string>
+    <string name="action_open_trigger_demo">Open trigger demo</string>
     <string name="action_add_trigger">addTrigger(key, value)</string>
     <string name="action_remove_trigger">removeTrigger(key)</string>
     <string name="action_clear_triggers">clearTriggers()</string>
@@ -55,5 +61,10 @@
     <string name="hint_trigger_key">Trigger key, e.g. screen</string>
     <string name="hint_trigger_value">Value, e.g. checkout, 3, true</string>
 
-    <string name="iam_intro">Messages come from the AppsOnAir console. Messages with no trigger show when the app opens (once per session). For a triggered message, set its key and value here. Send test in the console shows a message on this device right away.</string>
+    <string name="iam_intro">Messages come from the AppsOnAir console. Messages with no trigger show when the app opens (once per app launch). For a triggered message, set its key and value here. Send test in the console shows a message on this device right away.</string>
+    <string name="whats_new_title">What\'s new</string>
+    <string name="whats_new_heading">What\'s new in build %1$s</string>
+    <string name="whats_new_list">Checkout no longer crashes\n\nThe app opens faster\n\nIn-app messages follow dark mode</string>
+    <string name="whats_new_link">Opened by the deep link\n%1$s</string>
+    <string name="whats_new_back">Back</string>
 </resources>

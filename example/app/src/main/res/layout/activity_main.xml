@@ -25,6 +25,11 @@
                 style="@style/DemoButton"
                 android:text="@string/action_open_in_app" />
 
+            <Button
+                android:id="@+id/btnTriggerDemo"
+                style="@style/DemoButton"
+                android:text="@string/action_open_trigger_demo" />
+
             <TextView
                 style="@style/SectionHeader"
                 android:text="@string/section_permission" />
@@ -226,7 +231,7 @@
     <ScrollView
         android:id="@+id/logScroll"
         android:layout_width="match_parent"
-        android:layout_height="180dp"
+        android:layout_height="260dp"
         android:background="#F2F2F2"
         android:padding="12dp">
 

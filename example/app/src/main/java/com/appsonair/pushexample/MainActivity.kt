@@ -11,9 +11,6 @@ import com.appsonair.apppush.PushError
 import com.appsonair.apppush.PushListener
 import com.appsonair.apppush.PushNotification
 import com.appsonair.pushexample.databinding.ActivityMainBinding
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Every SDK entry point this example demonstrates is wired in onCreate(). The on-screen log
@@ -38,7 +35,10 @@ class MainActivity : Activity(), PushListener {
         // Register before anything else so no callback is missed.
         AppPushService.setListener(this)
         AppPushService.Notifications.addClickListener(clickListener)
-        ExampleApp.silentPushSink = { data -> log("silent: $data") }
+        EventLog.onText = { text ->
+            binding.tvLog.append(text)
+            binding.logScroll.post { binding.logScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+        }
 
         // Cold start: the app was launched by a notification tap, and the tap data rides in
         // on the launch Intent. Without this the tap is silently dropped.
@@ -61,12 +61,15 @@ class MainActivity : Activity(), PushListener {
         super.onDestroy()
         AppPushService.setListener(null)
         AppPushService.Notifications.removeClickListener(clickListener)
-        ExampleApp.silentPushSink = null
+        EventLog.onText = null
     }
 
     private fun wireButtons() = with(binding) {
         btnInAppMessages.setOnClickListener {
             startActivity(Intent(this@MainActivity, InAppMessagesActivity::class.java))
+        }
+        btnTriggerDemo.setOnClickListener {
+            startActivity(Intent(this@MainActivity, TriggerDemoActivity::class.java))
         }
 
         btnRequestPermission.setOnClickListener {
@@ -218,11 +221,5 @@ class MainActivity : Activity(), PushListener {
 
     // MARK: - Log
 
-    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
-
-    /** Most SDK callbacks arrive on the main thread; silent pushes don't, hence runOnUiThread. */
-    private fun log(line: String) = runOnUiThread {
-        binding.tvLog.append("${timeFormat.format(Date())}  $line\n")
-        binding.logScroll.post { binding.logScroll.fullScroll(android.view.View.FOCUS_DOWN) }
-    }
+    private fun log(line: String) = EventLog.log(line)
 }
