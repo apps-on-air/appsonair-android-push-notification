@@ -231,6 +231,7 @@ internal object IamRuntime : PushInternalListener {
     override fun onSubscriptionIdChanged(previous: String?, current: String?) {
         if (current != null) events?.flush()
     }
+    override fun onUserLeft() = onMain { engine?.onUserLeft() }
     override fun onConsentChanged(granted: Boolean) {
         if (!granted) onMain { engine?.onConsentWithdrawn() }
     }

@@ -4,6 +4,7 @@ import com.appsonair.apppush.AppPushService
 import com.appsonair.apppush.LogLevel
 import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushUser
+import com.appsonair.apppush.iam.IamSubscriptionConfig
 import com.appsonair.apppush.utils.StringConst
 import org.json.JSONObject
 
@@ -164,6 +165,7 @@ internal object PushSessionService {
 
         val body = JSONObject().put(StringConst.SubscriptionIdBodyKey, subscriptionId)
         val tagEditsAtSend = PushUser.tagEditCount
+        val externalIdAtSend = AppPushService.externalId
         AppPushService.log("Session: starting. POST ${StringConst.Sessions} request body=$body", LogLevel.INFO)
         PushApiService.post(StringConst.Sessions, body) { result ->
             when (result) {
@@ -181,6 +183,8 @@ internal object PushSessionService {
                     }
                     // Session start carries the same config as registration (D2): tags and IAM fields.
                     PushSubscriptionService.replaceTagsFromResponse(result.body, tagEditsAtSend, "Session start")
+                    // Asked for a user who has left since: the messages picked for them are not for this one.
+                    if (externalIdAtSend != AppPushService.externalId) result.body.remove(IamSubscriptionConfig.KEY_SPECIFIC_PEOPLE)
                     PushInternalHooks.sessionResponse(result.body)
                 }
 

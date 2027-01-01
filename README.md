@@ -230,6 +230,9 @@ AppPushService.login("user_12345")
 AppPushService.logout()   // clears externalId, tags, aliases — device reverts to anonymous
 ```
 
+Always call `logout()` before logging in a different user. Otherwise the previous user's tags stay
+on the device until the next app start.
+
 `logout()` deletes the subscription the user was attached to and registers a fresh anonymous
 one in its place, so `PushUser.pushSubscription.id` changes. A failed delete leaves the
 existing subscription untouched and is logged, not retried.

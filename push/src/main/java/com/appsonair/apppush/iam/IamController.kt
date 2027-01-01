@@ -221,6 +221,22 @@ internal object IamController : PushInternalListener {
         }
     }
 
+    /**
+     * The logged-in user left: forget the messages picked for them, on disk too, so they don't
+     * show to the next user before the backend answers.
+     */
+    override fun onUserLeft() {
+        if (!started) return
+        executor.execute {
+            val previous = snapshot.config
+            if (previous.specificPeopleMessageIds.isEmpty()) return@execute
+            val next = previous.copy(specificPeopleMessageIds = emptySet())
+            configStore?.save(next)
+            snapshot = snapshot.copy(config = next)
+            notifyConfig(previous, next)
+        }
+    }
+
     /** A scheduled message's start check saw a newer messages file (M20): fetch it now. */
     fun refreshMessages(reason: String) {
         if (!started) return

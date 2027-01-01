@@ -37,6 +37,9 @@ internal interface PushInternalListener {
     /** login() linked [externalId], or logout() unlinked it (null). */
     fun onIdentityChanged(externalId: String?) {}
 
+    /** The logged-in user left: logout(), or login() as someone else. Runs before [onIdentityChanged]. */
+    fun onUserLeft() {}
+
     /** Whether data may be collected and shown changed: consent given or withdrawn, or no longer required. */
     fun onConsentChanged(granted: Boolean) {}
 
@@ -77,6 +80,8 @@ internal object PushInternalHooks {
     }
 
     fun identityChanged(externalId: String?) = dispatch("onIdentityChanged") { it.onIdentityChanged(externalId) }
+
+    fun userLeft() = dispatch("onUserLeft") { it.onUserLeft() }
 
     fun consentChanged(granted: Boolean) = dispatch("onConsentChanged") { it.onConsentChanged(granted) }
 

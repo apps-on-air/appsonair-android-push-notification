@@ -269,6 +269,23 @@ class IamDisplayEngineTest {
     }
 
     @Test
+    fun userLeft_closesTheirMessage_dropsTheirQueuedOne_andTheNextOneShows() {
+        fun forThem(id: String, priority: Int) = msg(id, priority = priority, audience = IamAudience(IamAudienceType.SPECIFIC_PEOPLE))
+        val people = snapshot().let { it.copy(config = it.config.copy(specificPeopleMessageIds = setOf("theirs", "theirs2"))) }
+        load(forThem("theirs", 0), forThem("theirs2", 1), msg("all", priority = 2), snap = people)
+        engine.onSessionStarted()
+        displays.getValue("theirs").rendered()
+        engine.onUserLeft()
+        advance(5_000)
+        assertEquals(listOf("show:theirs", "dismiss:theirs:SYSTEM", "show:all"), log)
+        // A test preview belongs to the device.
+        engine.showPreview(msg("p"))
+        advance(1_000)
+        engine.onUserLeft()
+        assertEquals("p", engine.showingId)
+    }
+
+    @Test
     fun noActivity_waitsForOneToResume() {
         activity = null
         engine.onSessionStarted()

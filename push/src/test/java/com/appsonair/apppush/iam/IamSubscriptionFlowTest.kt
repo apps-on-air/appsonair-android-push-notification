@@ -123,6 +123,32 @@ class IamSubscriptionFlowTest {
         AppPushService.storage.prefs.edit().clear().commit()
     }
 
+    // MARK: - The user leaves
+
+    @Test
+    fun logoutOrAnotherLogin_forgetsTheMessagesPickedForTheUser_onDiskToo() {
+        for (leave in listOf({ AppPushService.logout() }, { AppPushService.login("user-b") })) {
+            AppPushService.login("user-a")
+            IamController.onSubscriptionResponse(response(true))
+            AppPushService.login("user-a") // the same user: nothing changes
+            assertEquals(setOf("m-9"), IamController.config.specificPeopleMessageIds)
+            AppPushService.subscriptionId = null // no request: only what the phone does by itself
+            leave()
+            assertTrue(IamController.config.specificPeopleMessageIds.isEmpty())
+            assertTrue(IamConfigStore(context, AppPushService.appId).load()!!.specificPeopleMessageIds.isEmpty())
+            assertTrue(IamController.config.isTestDevice)
+        }
+    }
+
+    @Test
+    fun answerForAUserWhoLeftMeanwhile_doesNotBringTheirMessagesBack() {
+        AppPushService.login("user-a")
+        whileInFlight = { whileInFlight = null; AppPushService.login("user-b") }
+        PushSubscriptionService.register(context, "test")
+        assertTrue(IamController.config.isIAMEnabled)
+        assertTrue(IamController.config.specificPeopleMessageIds.isEmpty())
+    }
+
     // MARK: - Config applied, saved, reported
 
     @Test

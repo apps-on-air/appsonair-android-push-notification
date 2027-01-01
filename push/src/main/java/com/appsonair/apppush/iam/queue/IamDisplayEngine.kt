@@ -159,6 +159,19 @@ internal class IamDisplayEngine(
     /** Consent withdrawn: nothing may show (M37). */
     fun onConsentWithdrawn() = stopAll(IamDismissReason.SYSTEM, "consent withdrawn")
 
+    /**
+     * The logged-in user left (logout, or login as someone else): the message on screen closes,
+     * and nothing picked for them shows any more. Queued messages stay: [pump] checks their
+     * audience again. Test previews belong to the device, not the user.
+     */
+    fun onUserLeft() {
+        snapshot = snapshot.copy(config = snapshot.config.copy(specificPeopleMessageIds = emptySet()))
+        showing?.takeIf { !it.first.isPreview }?.let { (m, display) ->
+            debug("the user left — closing ${m.id}.")
+            display.dismiss(IamDismissReason.SYSTEM)
+        }
+    }
+
     fun onActivityResumed() {
         if (activityWait != null) { activityWait?.cancel(); activityWait = null }
         pump()

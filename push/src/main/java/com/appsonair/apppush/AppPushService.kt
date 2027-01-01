@@ -653,8 +653,10 @@ object AppPushService {
             return
         }
         if (!checkInitialized()) return
+        val someoneElseLeft = !AppPushService.externalId.isNullOrBlank() && AppPushService.externalId != externalId
         AppPushService.externalId = externalId
         storage.putString("external_id", externalId)
+        if (someoneElseLeft) PushInternalHooks.userLeft()
         PushSubscriptionService.updateExternalId(externalId)
         log("User logged in. externalId=$externalId")
         PushInternalHooks.identityChanged(externalId)
@@ -673,6 +675,7 @@ object AppPushService {
         storage.remove("tags_json")
         storage.remove("aliases_json")
         storage.remove("emails_json")
+        PushInternalHooks.userLeft()
         // Detach server-side, so pushes targeted at that user stop arriving here: the
         // subscription that carried the external id is deleted and a fresh anonymous one
         // registered in its place.

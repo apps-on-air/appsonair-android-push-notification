@@ -8,6 +8,7 @@ import com.appsonair.apppush.PushInternalHooks
 import com.appsonair.apppush.PushNotifications
 import com.appsonair.apppush.PushUser
 import com.appsonair.apppush.LogLevel
+import com.appsonair.apppush.iam.IamSubscriptionConfig
 import com.appsonair.apppush.utils.StringConst
 import org.json.JSONArray
 import org.json.JSONObject
@@ -73,6 +74,7 @@ internal object PushSubscriptionService {
         PushSessionService.endStaleSessionIfNeeded {
             val payload = PushDeviceInfo.registrationPayload(context)
             val tagEditsAtSend = PushUser.tagEditCount
+            val externalIdAtSend = AppPushService.externalId
             AppPushService.log("Registering device ($reason)...", LogLevel.INFO)
 
             PushApiService.post(StringConst.Subscriptions, JSONObject(payload)) { result ->
@@ -154,6 +156,8 @@ internal object PushSubscriptionService {
                     if (id != null) syncFieldsChangedInFlight(context, payload)
 
                     if (id != null) PushInternalHooks.subscriptionIdChanged(previousId, id)
+                    // Asked for a user who has left since: the messages picked for them are not for this one.
+                    if (externalIdAtSend != AppPushService.externalId) result.body.remove(IamSubscriptionConfig.KEY_SPECIFIC_PEOPLE)
                     PushInternalHooks.subscriptionResponse(result.body)
                 }
 
