@@ -138,7 +138,7 @@ class IamDisplayEngineTest {
     }
 
     @Test
-    fun appOpen_showsOncePerSession_inPriorityOrder_withA500msGap() {
+    fun appOpen_showsOncePerAppLaunch_inPriorityOrder_withA500msGap() {
         engine.onSessionStarted()
         load(msg("second", priority = 9, redisplay = IamRedisplay(IamRedisplayMode.EVERY_TIME)), msg("first", priority = 1))
         assertEquals(listOf("show:first"), log)
@@ -153,9 +153,12 @@ class IamDisplayEngineTest {
         assertEquals(4, log.size)
 
         engine.onBackground()
-        engine.onSessionStarted() // new Session: EVERY_TIME shows again, ONCE does not
-        assertEquals("show:second", log.last())
-        assertEquals(1, log.count { it == "show:first" })
+        engine.onSessionStarted() // new Session in the same process: not a new app open
+        advance(10_000)
+        assertEquals(4, log.size)
+        // Published since: this one has not been seen yet.
+        load(msg("second", priority = 9, redisplay = IamRedisplay(IamRedisplayMode.EVERY_TIME)), msg("new"))
+        assertEquals("show:new", log.last())
     }
 
     @Test

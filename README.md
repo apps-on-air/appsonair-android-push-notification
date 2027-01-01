@@ -616,7 +616,7 @@ How it works, in short:
 
 ### Triggers
 
-A message with no trigger shows when the app opens (once per session). Messages with triggers show
+A message with no trigger shows when the app opens (once per app launch: it shows again only after the app is killed and opened again). Messages with triggers show
 when your app sets matching values. Triggers live in memory for the current app run only.
 
 ```kotlin

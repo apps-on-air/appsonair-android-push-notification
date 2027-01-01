@@ -105,12 +105,16 @@ internal class IamDisplayEngine(
 
     // MARK: - Inputs
 
+    /**
+     * A new Session started. App-open messages that already showed stay away until the app is
+     * killed and opened again; one that was never seen may match once more.
+     */
     fun onSessionStarted() {
         sessionActive = true
         foregroundAccumMs = 0
         foregroundSince = uptime()
         foreground = true
-        appOpenHandled.clear()
+        appOpenHandled.retainAll(lastShownSeq.keys)
         shownThisSession.clear()
         skippedThisSession.clear()
         beginFreshnessHold()
@@ -252,7 +256,7 @@ internal class IamDisplayEngine(
     /** Re-trigger rule (§8.5): after showing in this process, only a changed trigger key brings it back. */
     private fun mayShowAgain(m: IamMessage): Boolean {
         val d = m.delivery
-        if (d.isOnAppOpen) return true // once per Session through appOpenHandled
+        if (d.isOnAppOpen) return true // once per app launch through appOpenHandled
         val seq = lastShownSeq[m.id] ?: return true
         if (d.triggerKeys.isNotEmpty()) return triggers.changedSince(d.triggerKeys, seq)
         // Timer-only triggers: once per Session.
